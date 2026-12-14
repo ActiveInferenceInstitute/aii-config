@@ -27,6 +27,8 @@ Expected results include two works, four statement records and six verified blob
 
 Pass each trusted Git checkout explicitly. Discovery reads committed files, leaving local edits untouched. The audit lists candidate source order, title, subtitle and evidence for a cover image and alternative text.
 
+Only regular files in the committed tree supply chapters, metadata or retained PDFs. Both `audit` and `index` list other entries under `excluded_entries` by path and Git mode. A symbolic link (`120000`) is never followed or counted as a second chapter. Review the canonical chapter order if a project uses aliases.
+
 ```sh
 uv run --frozen aii-config audit ../gnn-viz ../fep_formal > sources.json
 ```

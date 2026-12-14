@@ -17,8 +17,9 @@ def run(folder, *args):
     return subprocess.check_output(["git", "-C", str(folder), *args]).decode().strip()
 
 
-def commit(folder):
-    run(folder, "add", ".")
+def commit(folder, *, staged=False):
+    if not staged:
+        run(folder, "add", ".")
     run(
         folder,
         "-c",
@@ -182,3 +183,71 @@ def test_source_order():
     ]
     assert metadata(b"[]")["status"] == "needs-adapter"
     assert metadata(b"front_matter: [{image: a, alt: b}]")["cover_alt"]
+
+
+def test_discovery_checks_committed_mode_before_reading_sources_or_config(paper):
+    root, _, _ = paper
+    folder = root / "docs/manuscript"
+    alias = folder / "00_abstract.md"
+    alias.symlink_to("0A_abstract.md")
+    (folder / "0A_abstract.md").write_text("# Abstract\n")
+    (folder / "config.yaml").symlink_to("metadata.yaml")
+    (folder / "config.yml").write_text("title: Regular config\n")
+    commit(root)
+    # A worktree replacement must not change classification of the committed alias.
+    alias.unlink()
+    alias.write_text("Uncommitted replacement")
+    result = audit([root])["repositories"][0]
+    assert result["sources"] == ["docs/manuscript/0A_abstract.md", "docs/manuscript/02_law.md"]
+    assert result["metadata"]["title"] == "Regular config"
+    assert result["excluded_entries"] == [
+        {"path": "docs/manuscript/00_abstract.md", "mode": "120000"},
+        {"path": "docs/manuscript/config.yaml", "mode": "120000"},
+    ]
+
+
+def test_alias_only_edition_does_not_supply_a_pdf_or_metadata(paper):
+    root, _, _ = paper
+    folder = root / "docs/manuscript"
+    (folder / "02_law.md").unlink()
+    (folder / "config.yaml").symlink_to("absent.yml")
+    (folder / "work.pdf").symlink_to("absent.pdf")
+    commit(root)
+    result = audit([root])["repositories"][0]
+    assert result["metadata"]["status"] == "absent"
+    assert result["disposition"] == "no-recognized-sources"
+    assert len(result["excluded_entries"]) == 2
+
+
+def test_index_hashes_only_real_chapters(paper):
+    import shutil
+
+    from aii_config.index import index
+
+    if not shutil.which("aii-publish") or not shutil.which("pandoc"):
+        pytest.skip("optional aii-publish and Pandoc integration")
+    root, _, _ = paper
+    (root / "docs/manuscript/00_alias.md").symlink_to("02_law.md")
+    commit(root)
+    row = index([root])["repositories"][0]
+    assert list(row["sha256"]) == ["docs/manuscript/02_law.md"]
+    assert row["index"]["formalisms"] == [{"kind": "equation", "label": "eq:vfe", "number": 1}]
+
+
+def test_gitlink_is_excluded_and_executable_chapter_retained(paper):
+    root, profile, _ = paper
+    revision = profile["revisions"]["paper"]
+    run(root, "update-index", "--chmod=+x", "docs/manuscript/02_law.md")
+    run(
+        root,
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        "160000",
+        revision,
+        "docs/manuscript/03_sub.md",
+    )
+    commit(root, staged=True)
+    row = audit([root])["repositories"][0]
+    assert row["sources"] == ["docs/manuscript/02_law.md"]
+    assert row["excluded_entries"] == [{"path": "docs/manuscript/03_sub.md", "mode": "160000"}]
