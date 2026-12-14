@@ -1,49 +1,65 @@
 # aii-config
 
-A work needs stable identifiers even when a new equation changes its printed numbers. This package binds the identifiers to Git revisions, file digests and scientific assumptions. It also inventories manuscript layouts without modifying the repositories.
+Locate an equation across editions, trace it to a specific Git revision and see which assumptions travel with it. The [two-work profile](examples/energies.json) connects two presentations of variational free energy in FEP Formal and Generalized Notation Notation (GNN). Each work retains its own statement IDs. A separate ontology term makes comparison possible.
 
-## Try the two-work profile
+## Choose the evidence you need
 
-Use Python 3.11 or later and uv. Run the commands from this checkout.
+| Question | Command | What to inspect |
+| --- | --- | --- |
+| Is the profile well formed? | `check` | Work IDs, statement records and uninterpreted extensions |
+| Do the referenced sources match? | `verify` | Commit and file digests, anchors, term mappings and theorem locations |
+| What could go into a manuscript? | `audit` | Committed chapter order, cover metadata and excluded entries |
+| How would the statements be numbered? | `index` | Chapter digests, section titles and formalism counters from aii-publish |
+
+## Start with the bundled profile
+
+Use Python 3.11 or later and [uv](https://docs.astral.sh/uv/). Run these shell commands from the checkout root. This first check needs no sibling repositories.
 
 ```sh
 uv sync --frozen
-uv run --frozen aii-config schema > /tmp/aii-profile.schema.json
+out=$(mktemp -d)
+uv run --frozen aii-config schema > "$out/profile.schema.json"
 uv run --frozen aii-config check examples/energies.json
 ```
 
-[The example](examples/energies.json) connects two presentations of variational free energy, one in FEP Formal and one in Generalized Notation Notation. It also includes the expected policy score and a finite future contribution to generalized free energy. The author, affiliation, assumptions, optional Lean theorem and data sources have separate fields.
+Expect two works, four traces and `verified_blobs: 0`. The trace records distinguish a fixed observation, a policy score and one contribution to a generalized future cost. The printed equation number is deliberately absent.
 
-With the four public checkouts beside this repository, verify all referenced blobs. Each clone must contain the specified commit. A newer default branch is fine.
+## Check the actual sources
+
+For this example, place local Git clones of [the ontology](https://github.com/ActiveInferenceInstitute/Active_Inference_Ontology), [GNN](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation), [FEP Formal](https://github.com/ActiveInferenceInstitute/fep_formal) and [gnn-viz](https://github.com/ActiveInferenceInstitute/gnn-viz) beside this checkout. Use the directory names below. Each clone needs the commit listed in the profile. A shallow clone may lack that history.
 
 ```sh
 uv run --frozen aii-config verify examples/energies.json \
   ../Active_Inference_Ontology ../Generalized_Notation_Notation ../fep_formal ../gnn-viz
 ```
 
-Expected results include two works, four statement records and six verified blobs. The ontology publishes the term for generalized free energy. Its GNN label lacks a resolved entry in the pinned export. This gap stays visible. A matching theorem name checks the location of a claim. Replaying the proof still requires Lean and its original project.
+Expect **six verified blobs**. A newer checkout appears under `different_checkout_heads`. Verification still reads the pinned revision. The ontology publishes generalized free energy, but the example’s GNN label has no resolved entry in that export. An `unresolved` result can coexist with a successful command. Keep that gap visible in any interoperability claim. A theorem locator alone cannot certify a proof. Replay it in its Lean project.
 
-## Add a repository
+## Preview an edition
 
-Pass each trusted Git checkout explicitly. Discovery reads committed files, leaving local edits untouched. The audit lists candidate source order, title, subtitle and evidence for a cover image and alternative text.
-
-Only regular files in the committed tree supply chapters, metadata or retained PDFs. Both `audit` and `index` list other entries under `excluded_entries` by path and Git mode. A symbolic link (`120000`) is never followed or counted as a second chapter. Review the canonical chapter order if a project uses aliases.
+Use trusted checkout roots. Both discovery commands read committed HEAD, so working edits are excluded. Use the output directory from the first example.
 
 ```sh
-uv run --frozen aii-config audit ../gnn-viz ../fep_formal > sources.json
+uv run --frozen aii-config audit ../gnn-viz ../fep_formal > "$out/sources.json"
 ```
 
-For a numbering preview, install [aii-publish](https://github.com/ActiveInferenceInstitute/aii-publish) and Pandoc on the executable search path. Use one entry per work and check the proposed order against the local renderer.
+Check `disposition` and `sources` against the local renderer. Discovery recognizes numbered chapters, S supplements, nested sections and component manuscripts. Retained PDFs and unfamiliar layouts receive separate dispositions. Only regular Git files supply chapters, metadata or retained PDFs. Entries such as symlinks (mode `120000`) appear in `excluded_entries` and never count as second chapters.
+
+For numbering, install Pandoc and [aii-publish](https://github.com/ActiveInferenceInstitute/aii-publish) on your executable search path. If you have that sibling checkout, the following commands expose its locked environment to the indexer.
 
 ```sh
-uv run --frozen aii-config index ../gnn-viz ../fep_formal > preview.json
+(cd ../aii-publish && uv sync --frozen)
+PATH="$PWD/../aii-publish/.venv/bin:$PATH" uv run --frozen aii-config index \
+  ../gnn-viz ../fep_formal > "$out/preview.json"
 ```
 
-The preview includes a source digest for every chapter and a section and formalism index. Review generated sections and substitutions before using any number as a published locator. The discovery rules cover numeric Markdown chapters, S supplements, nested sections and component manuscripts. They report retained PDFs and unfamiliar layouts separately.
+Check generated sections and substitutions before citing a number from the preview. Cover fields indicate declared metadata. Inspect the actual images, margins and accessible text in the final edition.
 
-- [Profile contract and verification limits](docs/profile.md)
-- [A reproducible publication and software review](docs/workflow.md)
-- [JSON Schema for editors and other languages](src/aii_config/profile.schema.json)
-- [Contributing and tests](AGENTS.md)
+## Reuse the contract
 
-Apache License 2.0. Each referenced edition and dataset keeps its original license.
+- [Profile and extension rules](docs/profile.md) explain the claim boundaries.
+- [Publication and software workflow](docs/workflow.md) links verified sources, figures and dependency reviews.
+- [JSON Schema](src/aii_config/profile.schema.json) supports editors and other languages.
+- [Contributor guide](AGENTS.md) describes checks and integration prerequisites.
+
+[Apache License 2.0](LICENSE). Referenced editions and datasets keep their original licenses.
