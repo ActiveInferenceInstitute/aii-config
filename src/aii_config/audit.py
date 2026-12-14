@@ -1,6 +1,7 @@
 """Inventory authored sources independently of PDF production or network access."""
 
 import re
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 import yaml
@@ -28,25 +29,60 @@ def ordered(names):
     )
 
 
-def metadata(raw):
+def _nonblank(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _cover_blocks(config: Mapping, paper: Mapping) -> Iterator[tuple[str, object]]:
+    """Prefer named covers. A later illustration can never fill in missing cover text."""
+    for section in ("book", "paper"):
+        parent = config.get(section)
+        if isinstance(parent, dict):
+            yield f"{section}.cover", parent.get("cover")
+    yield "cover", config.get("cover")
+
+    for name, pages in (
+        ("paper.frontmatter", paper.get("frontmatter")),
+        ("front_matter", config.get("front_matter")),
+        ("frontmatter", config.get("frontmatter")),
+    ):
+        if isinstance(pages, list) and pages and isinstance(pages[0], dict):
+            first = pages[0]
+            if all(first.get(key, "cover") == "cover" for key in ("role", "kind", "type")):
+                yield f"{name}[0]", first
+
+
+def metadata(raw: bytes | None):
+    """Read declaration evidence only. Leave generated images to the native renderer."""
     if not raw:
         return {"status": "absent"}
     try:
         config = yaml.safe_load(raw)
-        paper = config.get("paper", config)
-        cover = paper.get("cover") or {}
-        front = paper.get("frontmatter") or config.get("front_matter") or []
-        if isinstance(front, list) and front and isinstance(front[0], dict) and not cover:
-            cover = front[0]
-        return {
-            "status": "read",
-            "title": paper.get("title"),
-            "subtitle": paper.get("subtitle"),
-            "cover": bool(cover.get("image")),
-            "cover_alt": bool(cover.get("alt")),
-        }
-    except (yaml.YAMLError, AttributeError, TypeError, ValueError):
+    except (yaml.YAMLError, TypeError, ValueError):
         return {"status": "needs-adapter"}
+    if not isinstance(config, dict) or not isinstance(paper := config.get("paper", {}), dict):
+        return {"status": "needs-adapter"}
+
+    title_block = paper if "paper" in config else config
+    source = None
+    has_alt = False
+    for path, cover in _cover_blocks(config, paper):
+        if cover is None:
+            continue
+        if not isinstance(cover, dict):
+            return {"status": "needs-adapter"}
+        if _nonblank(cover.get("image")):
+            source = path
+            has_alt = _nonblank(cover.get("alt"))
+            break
+    return {
+        "status": "read",
+        "title": title_block.get("title"),
+        "subtitle": title_block.get("subtitle"),
+        "cover": source is not None,
+        "cover_alt": has_alt,
+        "cover_source": source,
+    }
 
 
 def audit(roots: list[Path]):

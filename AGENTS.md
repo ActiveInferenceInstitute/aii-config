@@ -4,6 +4,7 @@
 
 - For a profile field, update the [schema](src/aii_config/profile.schema.json), [validator](src/aii_config/profile.py) and [example](examples/energies.json) together. Keep IDs unique within each work. Treat an unresolved GNN label as a recorded gap and a conflicting resolved term as an error.
 - For source discovery, start in [audit.py](src/aii_config/audit.py). Read the committed Git mode before reading a file. Exercise ordinary files, executable chapters, symlinks, gitlinks and uncommitted edits. Preserve the distinction between a pinned profile revision and the current checkout head.
+- For [cover discovery](docs/covers.md), exercise both the image and its own description. A different page may have a separate image. Keep the source check independent of the native renderer.
 - For the [numbering adapter](src/aii_config/index.py), compare source order and digests with the audit. A preview cannot verify a final page or prove a theorem.
 
 For the [conditioning comparison](docs/conditioning.md), run the two counterexamples and the pinned replay when inputs change. Keep execution separate from profile validation. Check new kernels before updating any fixed digest.
