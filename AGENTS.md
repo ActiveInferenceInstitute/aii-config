@@ -1,10 +1,24 @@
 # Working on aii-config
 
-Keep manuscript identifiers local to each work. Check the declared ontology and source bytes before comparing records. Report insufficient evidence explicitly.
+## Choose the contract you are editing
 
-## Check a change
+- For a profile field, update the [schema](src/aii_config/profile.schema.json), [validator](src/aii_config/profile.py) and [example](examples/energies.json) together. Keep IDs unique within each work. Treat an unresolved GNN label as a recorded gap and a conflicting resolved term as an error.
+- For source discovery, start in [audit.py](src/aii_config/audit.py). Read the committed Git mode before reading a file. Exercise ordinary files, executable chapters, symlinks, gitlinks and uncommitted edits. Preserve the distinction between a pinned profile revision and the current checkout head.
+- For the [numbering adapter](src/aii_config/index.py), compare source order and digests with the audit. A preview cannot verify a final page or prove a theorem.
 
-Use Python 3.11 and 3.15. Run these commands at the repository root with uv.
+## Exercise the optional integration
+
+Place Pandoc and the [aii-publish executable](https://github.com/ActiveInferenceInstitute/aii-publish) on PATH. The index test skips when either is missing. For changes to numbering, run this test with both programs available and confirm that it passed.
+
+```sh
+uv run --frozen pytest -q -rs tests/test_profile.py::test_index_hashes_only_real_chapters
+```
+
+Use the [README examples](README.md) to compare `check` with `verify`. When updating a source digest, inspect the upstream change first and record its revision. The reader needs the exact statement and its assumptions.
+
+## Run the full checks
+
+Run from the checkout root with uv. Repeat with Python 3.11 and 3.15 using separate project environments. The [verification workflow](.github/workflows/verify.yml) defines the matrix.
 
 ```sh
 uv lock --check
@@ -16,4 +30,4 @@ uv run --frozen pytest --cov=aii_config --cov-fail-under=75 --durations=5
 uv build --wheel
 ```
 
-Keep the CLI examples runnable offline once installed. Add a regression test for each behavior change. Keep generated reports outside the source tree. Review each dependency change against the locked baseline, run both interpreter versions, then compare representative outputs. A dependency proposal alone cannot establish scientific equivalence.
+Add a regression test for each behavior change. Keep the examples runnable offline after installation. Compare a dependency update with the locked baseline on both interpreters and retain the commands, versions and observed changes.
