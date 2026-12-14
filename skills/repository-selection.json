@@ -1,51 +1,51 @@
 {
-  "schema": "aii-host-skill-bundle/v1",
-  "host_repository": "ActiveInferenceInstitute/aii-config",
-  "host_baseline": "ddd4deff759261422808647a03f7a43c109ec025",
-  "skills_source": {
-    "repository": "ActiveInferenceInstitute/aii-active-inference-skills",
-    "commit": "7fc3aef6614904ac8ed0aef909f3a2ab681b8e5e"
-  },
-  "selected_ids": [
-    "aii-trace-research-claim"
-  ],
-  "selection": {
-    "repository": "ActiveInferenceInstitute/aii-config",
-    "revision": "ddd4deff759261422808647a03f7a43c109ec025",
-    "url": "https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md",
-    "direct_skills": [
-      "aii-trace-research-claim"
-    ],
-    "prerequisite_skills": [],
-    "routes": [
-      {
-        "route_id": "aii-config-pinned-source-profile",
-        "revision": "ddd4deff759261422808647a03f7a43c109ec025",
-        "url": "https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md",
-        "runtime": "local",
-        "skills": [
-          "aii-trace-research-claim"
-        ],
-        "qualification": "reference",
-        "run_ids": []
-      },
-      {
-        "route_id": "repo-1495649385",
-        "revision": "ddd4deff759261422808647a03f7a43c109ec025",
-        "url": "https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md",
-        "runtime": null,
-        "skills": [
-          "aii-trace-research-claim"
-        ],
-        "qualification": "reference",
-        "run_ids": []
-      }
-    ]
-  },
+  "host_baseline": "93cbb87f7a13efc10f089f9dad2bda499f7d7814",
   "host_guides": {
     "aii-trace-research-claim/AGENTS.md": "aacc00352aa30246df4af208305ee3e3fc4550ecdcfd3c1c1c3d32c22123c30c",
     "aii-trace-research-claim/README.md": "b536fd322e49aca5023ed7e433389faa680bcc4e5f5d2286d5bd54e8e14cd099",
     "aii-trace-research-claim/references/AGENTS.md": "1ae5ce02e68eea97144e276b3d34c74b62a666d196e13b0d1e678ec0a7db7891",
     "aii-trace-research-claim/references/README.md": "0ca1a6788346aaf8ef1c316fdbdeda4a4b2d6f6fa254cbf7bdff9270d82d9747"
+  },
+  "host_repository": "ActiveInferenceInstitute/aii-config",
+  "schema": "aii-host-skill-bundle/v1",
+  "selected_ids": [
+    "aii-trace-research-claim"
+  ],
+  "selection": {
+    "direct_skills": [
+      "aii-trace-research-claim"
+    ],
+    "prerequisite_skills": [],
+    "repository": "ActiveInferenceInstitute/aii-config",
+    "revision": "ddd4deff759261422808647a03f7a43c109ec025",
+    "routes": [
+      {
+        "qualification": "reference",
+        "revision": "ddd4deff759261422808647a03f7a43c109ec025",
+        "route_id": "aii-config-pinned-source-profile",
+        "run_ids": [],
+        "runtime": "local",
+        "skills": [
+          "aii-trace-research-claim"
+        ],
+        "url": "https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md"
+      },
+      {
+        "qualification": "reference",
+        "revision": "ddd4deff759261422808647a03f7a43c109ec025",
+        "route_id": "repo-1495649385",
+        "run_ids": [],
+        "runtime": null,
+        "skills": [
+          "aii-trace-research-claim"
+        ],
+        "url": "https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md"
+      }
+    ],
+    "url": "https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md"
+  },
+  "skills_source": {
+    "commit": "457569ea302bb8e776fa773e4202cda7a6b93f58",
+    "repository": "ActiveInferenceInstitute/aii-active-inference-skills"
   }
 }
