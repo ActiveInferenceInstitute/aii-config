@@ -1,0 +1,116 @@
+{
+  "schema": "aii-config/v1",
+  "revisions": {
+    "Generalized_Notation_Notation": "e84e9d83830a208d5ce20198702f80db3361c5c1",
+    "Active_Inference_Ontology": "87a6ad3f0f0213b3702c7e01f51fac92e1601f39",
+    "fep_formal": "076adb58c79046302b4ebf8f4d4a14524bf18833",
+    "GEO_INFER": "a15ee3f63b2044e6413779f9174e72f4d93e5d41"
+  },
+  "layout": {
+    "side_mm": 10,
+    "theme": "mono"
+  },
+  "ontology": {
+    "repository": "Active_Inference_Ontology",
+    "path": "ontology.json",
+    "sha256": "7d1ef87d4f26e06fc0ce9837ec212f6b09bcf3b9bcd7cbe261f929763533841f"
+  },
+  "works": [
+    {
+      "id": "homeward",
+      "title": "Homeward finite models and paired observations",
+      "authors": [
+        {
+          "name": "Daniel Ari Friedman",
+          "affiliation": "Active Inference Institute"
+        }
+      ],
+      "sections": [
+        {
+          "source": {
+            "repository": "fep_formal",
+            "path": "specs/cascadia-experiments/Homeward.md",
+            "sha256": "680e56298195eb6a3581c46884ad8a2ba4a483b24b8e18f57e2e6f87f3fae5fc"
+          },
+          "title": "Read the first observation",
+          "subtitle": "How the same posterior can follow from two cue probabilities"
+        }
+      ]
+    }
+  ],
+  "extensions": {
+    "aii.conditioning/v1": {
+      "id": "cue-1",
+      "work": "homeward",
+      "term": "term-bayesian-inference",
+      "scope": "first-observation",
+      "cue": "marine|faint",
+      "axes": [
+        "observation",
+        "state"
+      ],
+      "assumptions": "Positive prior support in the declared H3 order. The agent conditions on a fixed cue before movement. Keep the reference process at sea for both comparisons.",
+      "model": {
+        "repository": "Generalized_Notation_Notation",
+        "path": "tests/export/cascadia/smith_river_homing.geo-infer.json",
+        "sha256": "8217ca5703bf7198748d490e1e18e5f9db12a9626d500d82913172d1b5885a13"
+      },
+      "states": [
+        "88281c3663fffff",
+        "88281c3667fffff"
+      ],
+      "prior": [
+        "3/4",
+        "1/4"
+      ],
+      "cases": [
+        {
+          "id": "reference",
+          "law": "GNN reference sensor",
+          "likelihood": [
+            "9/16",
+            "3/32"
+          ],
+          "evidence": "57/128",
+          "posterior": [
+            "18/19",
+            "1/19"
+          ]
+        },
+        {
+          "id": "weak",
+          "law": "Marginalize each habitat triple and redistribute its mass in proportions 1/2, 1/4, 1/4.",
+          "likelihood": [
+            "3/16",
+            "1/32"
+          ],
+          "evidence": "19/128",
+          "posterior": [
+            "18/19",
+            "1/19"
+          ]
+        }
+      ],
+      "producers": [
+        {
+          "source": {
+            "repository": "fep_formal",
+            "path": "specs/cascadia-experiments/homeward_cues.py",
+            "sha256": "873ce8b8fcb08dc09de236862cf21df740f3f80e09c1f0eb75ff5eca55fac893"
+          },
+          "entry": "first_update",
+          "method": "Exact rational products on decimal inputs, with absolute tolerance 1e-12 on saved steps."
+        },
+        {
+          "source": {
+            "repository": "GEO_INFER",
+            "path": "GEO-INFER-ACT/examples/cascadia/homeward_math.js",
+            "sha256": "c60618bf5ac017c5194395e2e4b7f8e7a27b5ed2a01fb8fd77cbcc8e9906ff49"
+          },
+          "entry": "cueInference",
+          "method": "Floating point prediction and conditioning, natural logarithms for surprisal in nats."
+        }
+      ]
+    }
+  }
+}
