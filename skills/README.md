@@ -8,19 +8,19 @@ Use this portable bundle to choose a procedure and record what its result suppor
 
 ## Choose a workflow
 
-- [aii-config-pinned-source-profile](https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md) uses `local`. Catalogue status `reference`. Documentary route.
-- [repo-1495649385](https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md) uses `unspecified runtime`. Catalogue status `reference`. Documentary route.
+- [aii-config-pinned-source-profile](https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md) uses `local`. Catalog status `reference`. Documentary route.
+- [repo-1495649385](https://github.com/ActiveInferenceInstitute/aii-config/blob/ddd4deff759261422808647a03f7a43c109ec025/README.md) uses `unspecified runtime`. Catalog status `reference`. Documentary route.
 
 The source links identify reviewed procedures. Check the runtime, input and revision listed by the route before using a retained check as evidence. Record a new observation separately.
 
 ## Install or refresh
 
-Use the [pinned Active Inference Skills source](https://github.com/ActiveInferenceInstitute/aii-active-inference-skills/tree/7fc3aef6614904ac8ed0aef909f3a2ab681b8e5e) with Python 3.14 or 3.15. Set the source and destination to your checkouts. Review the dry run before installing in a project.
+Use the [pinned Active Inference Skills source](https://github.com/ActiveInferenceInstitute/aii-active-inference-skills/tree/457569ea302bb8e776fa773e4202cda7a6b93f58) with Python 3.14 or 3.15. Set the source and destination to your checkouts. Review the dry run before installing in a project.
 
 ```sh
 skills_source=/path/to/aii-active-inference-skills
 project=/path/to/agent-project
-test "$(git -C "$skills_source" rev-parse HEAD)" = "7fc3aef6614904ac8ed0aef909f3a2ab681b8e5e" && \
+test "$(git -C "$skills_source" rev-parse HEAD)" = "457569ea302bb8e776fa773e4202cda7a6b93f58" && \
 PYTHONPATH="$skills_source/src" python3.14 -m aii_skills export \
   --target codex --out "$project" --repository ActiveInferenceInstitute/aii-config --dry-run
 ```
