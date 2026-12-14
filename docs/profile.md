@@ -25,4 +25,6 @@ A symbol alone is ambiguous. The GNN state-space example also uses F as a linear
 
 Use an optional extension key such as `lab.measurements/v1`. Store an object with its own versioned documentation and examples. The CLI reports all extension keys it leaves uninterpreted. Require a validator and a test fixture for every extension used to justify a scientific claim. Propose a core change when two independent producers can exchange the same data without losing meaning.
 
+The [conditioning extension](conditioning.md) checks one named observation across two or more sensor laws. Other extensions remain visible under `uninterpreted_extensions`.
+
 Keep the profile family under `aii-config/v1` until a breaking change requires a new major version. Pin the schema file by revision when archiving an edition. The schema URL on main is a discovery location.
