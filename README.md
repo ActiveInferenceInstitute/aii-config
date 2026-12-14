@@ -67,3 +67,7 @@ Check generated sections and substitutions before citing a number from the previ
 - [Contributor guide](AGENTS.md) describes checks and integration prerequisites.
 
 [Apache License 2.0](LICENSE). Referenced editions and datasets keep their original licenses.
+
+## Active Inference Skills
+
+See the [repository skill bundle](skills/README.md) for portable procedures, pinned sources, and installation instructions.
