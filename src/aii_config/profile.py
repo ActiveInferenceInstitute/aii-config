@@ -9,6 +9,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
+from .conditioning import KEY, compare
+
 
 def distinct(rows):
     result = {}
@@ -148,7 +150,23 @@ def validate(doc, roots: list[Path] | None = None):
                         "proof": st.get("proof"),
                     }
                 )
+    extensions = doc.get("extensions", {})
+    interpreted = {}
+    if KEY in extensions:
+        record = extensions[KEY]
+        if record["work"] not in works:
+            raise ValueError("unknown conditioning work")
+        term = record["term"]
+        if "ontology" not in doc or (
+            ontology is not None and terms.get(term, {}).get("status") != "published"
+        ):
+            raise ValueError(f"unpublished or missing term {term}")
+        load(record["model"])
+        for producer in record["producers"]:
+            load(producer["source"])
+        interpreted["conditioning"] = compare(record, repos)
     return {
+        **interpreted,
         "schema": doc["schema"],
         "revisions": repos,
         "different_checkout_heads": drift,
@@ -156,5 +174,5 @@ def validate(doc, roots: list[Path] | None = None):
         "works": list(works),
         "figures": list(figures),
         "traces": traces,
-        "uninterpreted_extensions": sorted(doc.get("extensions", {})),
+        "uninterpreted_extensions": sorted(set(extensions) - {KEY}),
     }

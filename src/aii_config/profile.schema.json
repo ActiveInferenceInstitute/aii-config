@@ -216,6 +216,11 @@
       },
       "additionalProperties": {
         "type": "object"
+      },
+      "properties": {
+        "aii.conditioning/v1": {
+          "$ref": "#/$defs/conditioning"
+        }
       }
     }
   },
@@ -240,6 +245,146 @@
         "sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "probability": {
+      "type": "string",
+      "maxLength": 160,
+      "pattern": "^(0|1|[1-9][0-9]*/[1-9][0-9]*)$"
+    },
+    "conditioning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "work",
+        "term",
+        "scope",
+        "cue",
+        "axes",
+        "assumptions",
+        "model",
+        "states",
+        "prior",
+        "cases",
+        "producers"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.+-]{0,127}$"
+        },
+        "work": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.+-]{0,127}$"
+        },
+        "term": {
+          "const": "term-bayesian-inference"
+        },
+        "scope": {
+          "const": "first-observation"
+        },
+        "cue": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "axes": {
+          "const": [
+            "observation",
+            "state"
+          ]
+        },
+        "assumptions": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "model": {
+          "$ref": "#/$defs/source"
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.+-]{0,127}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "prior": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/probability"
+          },
+          "minItems": 1
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "law",
+              "likelihood",
+              "evidence",
+              "posterior"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.+-]{0,127}$"
+              },
+              "law": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "likelihood": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/probability"
+                },
+                "minItems": 1
+              },
+              "evidence": {
+                "$ref": "#/$defs/probability"
+              },
+              "posterior": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/probability"
+                },
+                "minItems": 1
+              }
+            }
+          },
+          "minItems": 2
+        },
+        "producers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "entry",
+              "method"
+            ],
+            "properties": {
+              "source": {
+                "$ref": "#/$defs/source"
+              },
+              "entry": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.+-]{0,127}$"
+              },
+              "method": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          },
+          "minItems": 1
         }
       }
     }
