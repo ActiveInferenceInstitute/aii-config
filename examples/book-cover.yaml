@@ -1,0 +1,14 @@
+# This is a manuscript configuration, read by the audit command.
+paper:
+  title: Inference with two reports
+  subtitle: Posterior agreement and the probability of a cue
+book:
+  title: Two reports
+  cover:
+    image: figures/cover.png
+    alt: >-
+      Two likelihood curves give the same posterior, while one assigns
+      three times the probability to the observed cue.
+front_matter:
+  - image: figures/model.png
+    alt: The hidden state generates both reports.
