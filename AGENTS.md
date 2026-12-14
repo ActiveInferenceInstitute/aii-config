@@ -6,6 +6,8 @@
 - For source discovery, start in [audit.py](src/aii_config/audit.py). Read the committed Git mode before reading a file. Exercise ordinary files, executable chapters, symlinks, gitlinks and uncommitted edits. Preserve the distinction between a pinned profile revision and the current checkout head.
 - For the [numbering adapter](src/aii_config/index.py), compare source order and digests with the audit. A preview cannot verify a final page or prove a theorem.
 
+For the [conditioning comparison](docs/conditioning.md), run the two counterexamples and the pinned replay when inputs change. Keep execution separate from profile validation. Check new kernels before updating any fixed digest.
+
 ## Exercise the optional integration
 
 Place Pandoc and the [aii-publish executable](https://github.com/ActiveInferenceInstitute/aii-publish) on PATH. The index test skips when either is missing. For changes to numbering, run this test with both programs available and confirm that it passed.

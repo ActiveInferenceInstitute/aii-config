@@ -24,6 +24,10 @@ uv run --frozen aii-config check examples/energies.json
 
 Expect two works, four traces and `verified_blobs: 0`. The trace records distinguish a fixed observation, a policy score and one contribution to a generalized future cost. The printed equation number is deliberately absent.
 
+## Compare two observation laws
+
+Run `uv run --frozen aii-config check examples/homeward.json`. Both agents reach the same posterior, yet one assigns the cue only a third as much probability. The [conditioning guide](docs/conditioning.md) walks through exact arithmetic, pinned sources and an optional cross-language replay.
+
 ## Check the actual sources
 
 For this example, place local Git clones of [the ontology](https://github.com/ActiveInferenceInstitute/Active_Inference_Ontology), [GNN](https://github.com/ActiveInferenceInstitute/Generalized_Notation_Notation), [FEP Formal](https://github.com/ActiveInferenceInstitute/fep_formal) and [gnn-viz](https://github.com/ActiveInferenceInstitute/gnn-viz) beside this checkout. Use the directory names below. Each clone needs the commit listed in the profile. A shallow clone may lack that history.
