@@ -53,13 +53,20 @@ def audit(roots: list[Path]):
     rows = []
     for name, root in sorted(roots_by_name(roots).items()):
         commit = git(root, "rev-parse", "HEAD").decode().strip()
-        names = (
-            git(
-                root, "ls-tree", "-rz", "--name-only", commit, "--", "docs/manuscript", "manuscript"
-            )
-            .decode()
-            .split("\0")
-        )
+        names = []
+        excluded = []
+        # Symlinks are blobs too. Their bytes contain a path, not manuscript content.
+        entries = git(root, "ls-tree", "-rz", commit, "--", "docs/manuscript", "manuscript")
+        for entry in entries.split(b"\0"):
+            if not entry:
+                continue
+            header, raw_path = entry.split(b"\t", 1)
+            mode, kind, _ = header.split()
+            path = raw_path.decode()
+            if kind == b"blob" and mode in {b"100644", b"100755"}:
+                names.append(path)
+            else:
+                excluded.append({"path": path, "mode": mode.decode("ascii")})
         sources = ordered(names)
         configs = [
             p
@@ -80,6 +87,7 @@ def audit(roots: list[Path]):
                 "commit": commit,
                 "metadata": meta,
                 "sources": sources,
+                "excluded_entries": excluded,
                 "disposition": "review-order"
                 if sources
                 else (
