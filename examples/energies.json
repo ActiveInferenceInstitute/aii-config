@@ -1,0 +1,115 @@
+{
+  "schema": "aii-config/v1",
+  "revisions": {
+    "Active_Inference_Ontology": "44b9f1b3685c097467794f6c2465318c97c06647",
+    "Generalized_Notation_Notation": "33904d3e43ce47fe511cce3c0e451122fa2e5a60",
+    "fep_formal": "ed275920b4dcd40396f5bb286c2582b5e6a7ac7c",
+    "gnn-viz": "0078109f950505fe9703608da1ab6ff5d66a4639"
+  },
+  "layout": {
+    "side_mm": 10,
+    "theme": "red"
+  },
+  "ontology": {
+    "repository": "Active_Inference_Ontology",
+    "path": "ontology.json",
+    "sha256": "7d1ef87d4f26e06fc0ce9837ec212f6b09bcf3b9bcd7cbe261f929763533841f"
+  },
+  "bridge": {
+    "repository": "Active_Inference_Ontology",
+    "path": "GNN/act_inf_ontology_terms.json",
+    "sha256": "a63f6ab25d8f3ba8fb7922913ad9a39e02949ba09329ff8113381bb35c57a2e0"
+  },
+  "works": [
+    {
+      "id": "fep",
+      "title": "Towards Lean 4 Formalization of the Free Energy Principle",
+      "authors": [
+        {
+          "name": "Daniel Ari Friedman",
+          "affiliation": "Active Inference Institute"
+        }
+      ],
+      "sections": [
+        {
+          "title": "When variational free energy bounds surprisal",
+          "subtitle": "Which part of the decomposition does Lean check?",
+          "source": {
+            "repository": "fep_formal",
+            "path": "docs/manuscript/04a_framework_fep.md",
+            "sha256": "d584fb5df82fcc1da25fa8b6e8cd622523ce017fa94bf902cce40f32c3959a0d"
+          },
+          "statements": [
+            {
+              "id": "eq:eq_VFE_functional",
+              "term": "term-variational-free-energy",
+              "gnn": "VariationalFreeEnergy",
+              "assumptions": "Assume a posterior and nonnegative surprisal. Evidence construction requires a separate model.",
+              "proof": {
+                "source": {
+                  "repository": "fep_formal",
+                  "path": "lean/FepSketches/families/core_free_energy.lean",
+                  "sha256": "c9f57c17073c55c6f4a9972daf64db2b50a9e6c98863a2d57959c6872bc3e849"
+                },
+                "theorem": "fep002_vfe_ge_surprisal",
+                "scope": "Lower bound from a nonnegative extended-real remainder. This statement assumes the supplied posterior and surprisal."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gnn",
+      "title": "GeneralizedNotationNotation for State-Space Models",
+      "authors": [
+        {
+          "name": "Daniel Ari Friedman",
+          "affiliation": "Active Inference Institute"
+        }
+      ],
+      "sections": [
+        {
+          "title": "What is varied, predicted or preferred?",
+          "subtitle": "Separate observation, policy scoring and candidate future beliefs",
+          "source": {
+            "repository": "Generalized_Notation_Notation",
+            "path": "docs/manuscript/02_system_context.md",
+            "sha256": "cad5c61c06d2c61c2da2cf0386672aff5ab2530b80e465a1b95a7b9a64665698"
+          },
+          "statements": [
+            {
+              "id": "eq:vfe",
+              "term": "term-variational-free-energy",
+              "gnn": "VariationalFreeEnergy",
+              "assumptions": "The observation is fixed with positive evidence. The variational belief is supported by the joint law at that observation."
+            },
+            {
+              "id": "eq:efe",
+              "term": "term-expected-free-energy",
+              "gnn": "ExpectedFreeEnergy",
+              "assumptions": "The predictive law depends on the policy. Positive outcome preferences and the selected horizon define the score."
+            },
+            {
+              "id": "eq:gfe_future",
+              "term": "term-generalized-free-energy",
+              "gnn": "GeneralizedFreeEnergy",
+              "assumptions": "One finite future contribution. The candidate state law must be supported by the prediction and its predicted outcomes by the preference law."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "figures": [
+    {
+      "id": "erasure",
+      "alt": "Information retained by three observation channels as the chance of erasure increases.",
+      "source": {
+        "repository": "gnn-viz",
+        "path": "docs/manuscript/erasure.csv",
+        "sha256": "2571b5992c39e316fba834413017b23b5fd9df99a6ef28cd179dd855b31e2d8e"
+      }
+    }
+  ]
+}

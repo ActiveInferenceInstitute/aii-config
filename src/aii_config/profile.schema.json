@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ActiveInferenceInstitute/aii-config/main/src/aii_config/profile.schema.json",
+  "title": "AII edition profile v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "revisions",
+    "layout",
+    "works"
+  ],
+  "properties": {
+    "schema": {
+      "const": "aii-config/v1"
+    },
+    "revisions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^([A-Za-z0-9][A-Za-z0-9_.-]*|\\.github)$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{40}$"
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "side_mm",
+        "theme"
+      ],
+      "properties": {
+        "side_mm": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 30
+        },
+        "theme": {
+          "enum": [
+            "mono",
+            "red"
+          ]
+        }
+      }
+    },
+    "ontology": {
+      "$ref": "#/$defs/source"
+    },
+    "bridge": {
+      "$ref": "#/$defs/source"
+    },
+    "works": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "authors",
+          "sections"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "title": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "affiliation"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "affiliation": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
+              }
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "title"
+              ],
+              "properties": {
+                "source": {
+                  "$ref": "#/$defs/source"
+                },
+                "title": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "subtitle": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "statements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "term",
+                      "assumptions"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[a-z]+:[A-Za-z0-9_.:-]+$"
+                      },
+                      "term": {
+                        "type": "string",
+                        "pattern": "^term-[a-z0-9-]+$"
+                      },
+                      "assumptions": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "gnn": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+                      },
+                      "proof": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "source",
+                          "theorem",
+                          "scope"
+                        ],
+                        "properties": {
+                          "source": {
+                            "$ref": "#/$defs/source"
+                          },
+                          "theorem": {
+                            "type": "string",
+                            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+                          },
+                          "scope": {
+                            "type": "string",
+                            "pattern": "\\S"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              }
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        }
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "figures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "alt",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+          },
+          "alt": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "source": {
+            "$ref": "#/$defs/source"
+          }
+        }
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*[.][a-z0-9-]+/v[1-9][0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^([A-Za-z0-9][A-Za-z0-9_.-]*|\\.github)$"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9_.+-]+(?:/[A-Za-z0-9_.+-]+)*$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

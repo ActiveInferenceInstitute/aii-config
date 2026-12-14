@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+name = "aii-config"
+version = "0.1.0"
+description = "Versioned scientific publication profiles and repository audits for Active Inference"
+requires-python = ">=3.11"
+readme = "README.md"
+dependencies = ["jsonschema>=4.21,<5", "PyYAML>=6.0.2,<7"]
+
+[project.urls]
+Repository = "https://github.com/ActiveInferenceInstitute/aii-config"
+
+[project.scripts]
+aii-config = "aii_config.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aii_config"]
+
+[dependency-groups]
+dev = ["pytest>=8.3,<10", "pytest-cov>=6,<9", "mypy>=1.15,<3", "ruff>=0.12,<1", "types-PyYAML", "types-jsonschema"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I"]
+
+[tool.mypy]
+python_version = "3.11"
+check_untyped_defs = true
+
+[tool.coverage.report]
+fail_under = 75
