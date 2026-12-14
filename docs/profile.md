@@ -19,7 +19,7 @@ A symbol alone is ambiguous. The GNN state-space example also uses F as a linear
 2. Verification reads the named objects from the local Git database. It checks every referenced file digest and reports checkout heads that differ from the pins. Repository names identify supplied folders. Source authentication and upstream review remain the responsibility of the caller.
 3. A statement needs a published term and exactly one matching anchor in its declared source. The check recognizes a Markdown identifier or a TeX label by text. It cannot distinguish a quoted code example from an active declaration. Inspect the renderer index too.
 4. A resolved GNN entry must agree with the term. An absent or unresolved entry returns an explicit gap. Treat that state as a hold on interoperability claims. A theorem locator checks source spelling only. Record the toolchain, build result and exact assumptions before claiming proof coverage.
-5. Cover discovery reads common YAML or JSON fields. Confirm the image exists, inspect contrast, measure the rendered margins and check access to the underlying data.
+5. [Cover discovery](covers.md) checks a selected YAML or JSON image and its own alternative text. Confirm the image exists, inspect contrast, measure the rendered margins and check access to the underlying data.
 
 ## Extending the contract
 

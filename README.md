@@ -57,7 +57,7 @@ PATH="$PWD/../aii-publish/.venv/bin:$PATH" uv run --frozen aii-config index \
   ../gnn-viz ../fep_formal > "$out/preview.json"
 ```
 
-Check generated sections and substitutions before citing a number from the preview. Cover fields indicate declared metadata. Inspect the actual images, margins and accessible text in the final edition.
+Check generated sections and substitutions before citing a number from the preview. The [cover guide](docs/covers.md) explains how to interpret `metadata.cover_source` and the paired `cover` and `cover_alt` flags, including a worked book example. Inspect the actual images, margins and accessible text in the final edition.
 
 ## Reuse the contract
 

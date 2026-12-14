@@ -219,6 +219,21 @@ def test_alias_only_edition_does_not_supply_a_pdf_or_metadata(paper):
     assert len(result["excluded_entries"]) == 2
 
 
+def test_book_cover_comes_from_committed_config(paper, capsys):
+    root, _, _ = paper
+    config = root / "docs/manuscript/config.yaml"
+    content = example.with_name("book-cover.yaml").read_bytes()
+    config.write_bytes(content)
+    revision = commit(root)
+    config.write_text("paper: {title: Local draft}\n")
+    assert main(["audit", str(root)]) == 0
+    row = json.loads(capsys.readouterr().out)["repositories"][0]
+    assert row["commit"] == revision
+    assert row["metadata"]["cover"] is True and row["metadata"]["cover_alt"] is True
+    assert row["metadata"]["title"] == "Inference with two reports"
+    assert row["metadata"]["cover_source"] == "book.cover"
+
+
 def test_index_hashes_only_real_chapters(paper):
     import shutil
 
@@ -228,8 +243,11 @@ def test_index_hashes_only_real_chapters(paper):
         pytest.skip("optional aii-publish and Pandoc integration")
     root, _, _ = paper
     (root / "docs/manuscript/00_alias.md").symlink_to("02_law.md")
+    (root / "docs/manuscript/config.yaml").write_text("book: {cover: {image: book.png}}")
     commit(root)
     row = index([root])["repositories"][0]
+    assert row["metadata"] == audit([root])["repositories"][0]["metadata"]
+    assert row["metadata"]["cover_source"] == "book.cover"
     assert list(row["sha256"]) == ["docs/manuscript/02_law.md"]
     assert row["index"]["formalisms"] == [{"kind": "equation", "label": "eq:vfe", "number": 1}]
 
