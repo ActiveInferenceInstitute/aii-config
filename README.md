@@ -71,3 +71,31 @@ Check generated sections and substitutions before citing a number from the previ
 ## Active Inference Skills
 
 See the [repository skill bundle](skills/README.md) for portable procedures, pinned sources, and installation instructions.
+
+## Check portability across several manuscripts
+
+Install Pandoc and an `aii-publish` executable that supports
+`--check --diagnostics`. Use each repository's actual checkout path.
+
+```sh
+aii-config index --preflight ../fep_formal ../Generalized_Notation_Notation
+aii-config index --require-labels ../Active_Fedference ../active_inference_language_model
+```
+
+Plain `index` retains the v1 output. Each opt-in command emits
+`aii-config/index-v2`, with the same preview index when available, committed
+source paths, SHA-256 digests, and a separate `preflight` record per work.
+The two passes use the same files, bytes and order. A native definition can
+appear in a usable intermediate tree while the portable check reports
+`native-adapter`. Read its `source` path and `kind` to select a native
+renderer. Keep native definitions and preambles intact.
+
+A report with `--preflight` returns 0 when the batch completes, including
+works with findings. With `--require-labels` the command also checks label
+coverage and returns 1 after printing the whole batch if any work has a
+finding or its preview failed. Reader and invocation errors return 2.
+Check for `no-sources`, `unresolved-reference`, `missing-label`,
+`processing-error` and `preview_error` before distributing an edition.
+An older publisher without the diagnostic protocol yields a processing
+error. A passing preflight leaves the rendered layout and the scientific
+claims for separate review.
