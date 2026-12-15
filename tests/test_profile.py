@@ -269,3 +269,33 @@ def test_gitlink_is_excluded_and_executable_chapter_retained(paper):
     row = audit([root])["repositories"][0]
     assert row["sources"] == ["docs/manuscript/02_law.md"]
     assert row["excluded_entries"] == [{"path": "docs/manuscript/03_sub.md", "mode": "160000"}]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "paper: {title: 2026-12-15}",
+        "paper: {cover: {image: old.png, alt: Old, image: new.png}}",
+    ],
+)
+def test_ambiguous_metadata_is_local_to_a_committed_manuscript(paper, tmp_path, capsys, raw):
+    root, _, _ = paper
+    config = root / "docs/manuscript/config.yaml"
+    config.write_text(raw)
+    revision = commit(root)
+    config.write_text("paper: {title: Uncommitted correction}")
+    other = tmp_path / "sibling"
+    other.mkdir()
+    run(other, "init", "-q")
+    target = other / "docs/manuscript/config.json"
+    target.parent.mkdir(parents=True)
+    target.write_text('{"paper":{"title":"2026-12-15","cover":{"image":"paper.png","alt":"A"}}}')
+    sibling_commit = commit(other)
+    assert main(["audit", str(root), str(other)]) == 0
+    a, b = json.loads(capsys.readouterr().out)["repositories"]
+    assert a["commit"] == revision
+    assert a["metadata"] == {"status": "needs-adapter"}
+    assert a["sources"] == ["docs/manuscript/02_law.md"]
+    assert b["commit"] == sibling_commit
+    assert b["metadata"]["title"] == "2026-12-15"
+    assert b["metadata"]["cover_alt"] is True
