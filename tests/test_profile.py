@@ -299,3 +299,52 @@ def test_ambiguous_metadata_is_local_to_a_committed_manuscript(paper, tmp_path, 
     assert b["commit"] == sibling_commit
     assert b["metadata"]["title"] == "2026-12-15"
     assert b["metadata"]["cover_alt"] is True
+
+
+def test_portable_review_keeps_a_complete_batch(tmp_path, capsys):
+    import shutil
+
+    if not shutil.which("aii-publish") or not shutil.which("pandoc"):
+        pytest.skip("optional publication integration")
+    if b"--diagnostics" not in subprocess.check_output(["aii-publish", "--help"]):
+        pytest.skip("requires aii-publish with machine-readable preflight")
+    works = [
+        ("plain", "$$x$$ {#eq:x}", "pass"),
+        ("native", r"\begin{definition}A\end{definition}", "native-adapter"),
+        ("labelled", r"\begin{definition}[D]\label{def:d}A\end{definition}", "native-adapter"),
+        ("unresolved", r"See \eqref{eq:absent}.", "unresolved-reference"),
+        ("missing", "$$x$$", "missing-label"),
+        ("empty", "", "no-sources"),
+    ]
+    roots = []
+    for name, body, _ in works:
+        root = tmp_path / name
+        root.mkdir()
+        run(root, "init", "-q")
+        (root / "README.md").write_text("Guide")
+        if body:
+            folder = root / "docs/manuscript"
+            folder.mkdir(parents=True)
+            chapter = folder / "01_model.md"
+            chapter.write_text(body + "\n")
+        commit(root)
+        if body:
+            chapter.write_text("uncommitted change")
+        roots.append(str(root))
+    assert main(["index", "--preflight", "--require-labels", *roots]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["schema"] == "aii-config/index-v2"
+    rows = {row["repository"]: row for row in report["repositories"]}
+    for name, body, status in works:
+        record = rows[name]
+        assert record["preflight"]["status"] == status
+        if body:
+            assert record["sha256"] == {
+                "docs/manuscript/01_model.md": sha256((body + "\n").encode()).hexdigest()
+            }
+        if status == "native-adapter":
+            assert record["preflight"]["source"] == "docs/manuscript/01_model.md"
+            assert record["preflight"]["kind"] == "definition"
+            assert "index" in record
+    assert main(["index", "--preflight", roots[4]]) == 0
+    assert json.loads(capsys.readouterr().out)["repositories"][0]["preflight"]["status"] == "pass"
