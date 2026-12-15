@@ -34,3 +34,10 @@ uv build --wheel
 ```
 
 Add a regression test for each behavior change. Keep the examples runnable offline after installation. Compare a dependency update with the locked baseline on both interpreters and retain the commands, versions and observed changes.
+
+## Check compatibility with aii-publish
+
+For the [batch report](README.md#check-portability-across-several-manuscripts),
+run the two index tests with Pandoc and a publisher supporting diagnostics.
+Inspect skipped tests. Compare v1 previews with the v2 source hashes and order,
+including a work that requires a native renderer and a later passing work.
