@@ -93,3 +93,31 @@ def test_absent_and_unreadable_have_no_cover_verdict():
     assert metadata(b"paper: [") == {"status": "needs-adapter"}
     assert metadata(b"paper: malformed") == {"status": "needs-adapter"}
     assert metadata(b"paper: {cover: front.svg}") == {"status": "needs-adapter"}
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"paper: {cover: {image: a, alt: A, image: b}}",
+        b'{"paper":{"cover":{"image":"a","alt":"A","alt":"B"}}}',
+        b"book: {cover: {image: a}}\nbook: {cover: {image: b, alt: B}}",
+        b"paper: {cover: &x {image: a, image: b}, another: *x}",
+        b"paper: {cover: {<<: {image: a, image: b}}}",
+        b"paper: {title: 2026-12-15}",
+        b"paper: {subtitle: [Version, two]}",
+        b"paper: {title: &x [*x]}",
+    ],
+)
+def test_ambiguous_or_nontext_declarations_need_an_adapter(raw):
+    assert metadata(raw) == {"status": "needs-adapter"}
+
+
+def test_explicit_yaml_override_keeps_valid_aliases():
+    result = metadata(b"""
+defaults: &defaults {image: a.png, alt: A}
+paper:
+  title: "2026-12-15"
+  cover: {<<: *defaults, alt: Updated}
+""")
+    assert result["title"] == "2026-12-15"
+    assert result["cover_source"] == "paper.cover" and result["cover_alt"]
