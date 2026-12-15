@@ -41,3 +41,28 @@ An absent configuration gives status `absent`. Unreadable or unsupported documen
 ## Verify the edition
 
 A template token, custom drawing or figure registry can provide an image or description outside these layouts. Inspect the native build in those cases. Check which file the renderer chose, whether it matches the data, and whether the actual HTML or tagged PDF exposes a useful description. The scanner performs no filesystem lookup of the image path and makes no accessibility decision.
+
+## Diagnose ambiguous declarations without losing the batch
+
+Keep each field unique within its own mapping. Consider this declaration.
+
+```yaml
+paper:
+  cover:
+    image: original.png
+    alt: Original data series
+    image: replacement.png
+```
+
+Accepting the last image would silently pair the replacement with the old
+description. A repeated field in YAML or JSON now yields
+`metadata.status = needs-adapter`. The scanner checks explicit keys before
+expanding YAML merges. A single explicit override of a merged default remains
+valid. Review the override and its inherited description together.
+
+Quote titles and subtitles that could be parsed as dates, numbers or booleans.
+For example, use `title: "2026-12-15"`. Missing and null titles remain optional.
+A non-text title or subtitle on the selected title block also yields
+`needs-adapter`. The command still reports the commit, chapter list and other
+repositories in the audit. Correct the source, commit the edit and repeat the
+audit. A local edit alone cannot repair a committed declaration.
