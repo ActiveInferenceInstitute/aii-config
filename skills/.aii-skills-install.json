@@ -3,8 +3,13 @@
   "skills": {
     "aii-trace-research-claim": {
       "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-      "SKILL.md": "ebc6cf84f0f18641d2b3648ebe63a5cf1ba2e332bc5e11c70d9cf6662ccd5ee1",
-      "references/upstream-receipts.md": "37e74380d92bb5307eef209ff9b9ab36c182094660163e061dbdf3b593d12b42"
+      "SKILL.md": "32c6df6fe686541b12a21a23ff375b9b838daff103e75455f071baca21e0ed67",
+      "references/upstream-receipts.md": "de5bf9c1b622fb4c72a27e547ed3164a2a3fd928863a1a7f39a11122b55cc622"
+    },
+    "aii-verify-pinned-sources": {
+      "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "SKILL.md": "6c05934dc33ff6c560ffd4a5892eb07e9fbe4a444c5eb0e1fc6062a6c70f3f94",
+      "references/worked-case.md": "de40497634c05519e008383c39127145b3943a1417b6eaf78b552934911c150b"
     }
   },
   "target": "portable"
