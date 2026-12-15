@@ -52,18 +52,38 @@ def _cover_blocks(config: Mapping, paper: Mapping) -> Iterator[tuple[str, object
                 yield f"{name}[0]", first
 
 
+class _ManuscriptLoader(yaml.SafeLoader):
+    """Check explicit field names before YAML flattens merges and loses duplicates."""
+
+    def compose_mapping_node(self, anchor):
+        node = super().compose_mapping_node(anchor)
+        fields = set()
+        for key, _ in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                field = (key.tag, key.value)
+                if field in fields:
+                    raise ValueError("repeated manuscript field")
+                fields.add(field)
+        return node
+
+
 def metadata(raw: bytes | None):
     """Read declaration evidence only. Leave generated images to the native renderer."""
     if not raw:
         return {"status": "absent"}
     try:
-        config = yaml.safe_load(raw)
-    except (yaml.YAMLError, TypeError, ValueError):
+        config = yaml.load(raw, Loader=_ManuscriptLoader)
+    except (yaml.YAMLError, TypeError, ValueError, RecursionError, OverflowError):
         return {"status": "needs-adapter"}
     if not isinstance(config, dict) or not isinstance(paper := config.get("paper", {}), dict):
         return {"status": "needs-adapter"}
 
     title_block = paper if "paper" in config else config
+    # An unquoted date, for example, becomes a datetime.date and would
+    # prevent the entire audit from being serialized as JSON.
+    for key in ("title", "subtitle"):
+        if title_block.get(key) is not None and not isinstance(title_block[key], str):
+            return {"status": "needs-adapter"}
     source = None
     has_alt = False
     for path, cover in _cover_blocks(config, paper):
