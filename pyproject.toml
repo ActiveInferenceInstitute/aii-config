@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 name = "aii-config"
-version = "0.1.0"
+version = "2026.12.16"
 description = "Versioned scientific publication profiles and repository audits for Active Inference"
 requires-python = ">=3.11"
 readme = "README.md"

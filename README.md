@@ -68,6 +68,12 @@ Check generated sections and substitutions before citing a number from the previ
 
 [Apache License 2.0](LICENSE). Referenced editions and datasets keep their original licenses.
 
+## Distribution versions
+
+The package uses the UTC release date. Git tags use `vYYYY.MM.DD` and Python metadata omits leading zeros. Further releases on the same day append `.1`, `.2` and so on. For example, the tag `v2027.01.04.1` corresponds to Python version `2027.1.4.1`. Earlier tags and published artifacts retain their original identities.
+
+The profile schema, source revisions, statement identifiers and referenced tool versions change independently. Compare both the profile and its source digests when upgrading.
+
 ## Active Inference Skills
 
 See the [repository skill bundle](skills/README.md) for portable procedures, pinned sources, and installation instructions.
