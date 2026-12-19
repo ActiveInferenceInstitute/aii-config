@@ -5,6 +5,7 @@ import re
 import subprocess
 from hashlib import sha256
 from importlib.resources import files
+from itertools import combinations
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -38,6 +39,44 @@ def git(root, *args):
 
 def roots_by_name(roots):
     return distinct((p.name, p) for p in roots)
+
+
+def _trace_identity(statement: dict) -> dict:
+    identity = statement.get("identity")
+    if identity is None:
+        return {"status": "unassessed"}
+    return {
+        **identity,
+        "status": "declared",
+        "conditioning": sorted(identity["conditioning"]),
+        "support": sorted(identity["support"]),
+    }
+
+
+def _compare_trace_identities(traces: list[dict]) -> list[dict]:
+    by_term: dict[str, list[dict]] = {}
+    for trace in traces:
+        by_term.setdefault(trace["term"], []).append(trace)
+    comparisons = []
+    for term, peers in by_term.items():
+        for left, right in combinations(peers, 2):
+            a, b = left["identity"], right["identity"]
+            differences: list[str] | None = None
+            status = "unassessed"
+            if a["status"] == b["status"] == "declared":
+                differences = sorted(key for key in a.keys() | b.keys() if a.get(key) != b.get(key))
+                status = "assumptions-mismatch" if differences else "declared-assumptions-match"
+            comparisons.append(
+                {
+                    "term": term,
+                    "left": {"work": left["work"], "statement": left["statement"]},
+                    "right": {"work": right["work"], "statement": right["statement"]},
+                    "status": status,
+                    "differences": differences,
+                    "mathematical_equivalence": "unassessed",
+                }
+            )
+    return comparisons
 
 
 def validate(doc, roots: list[Path] | None = None):
@@ -147,6 +186,8 @@ def validate(doc, roots: list[Path] | None = None):
                         "term": term,
                         "bridge": state,
                         "assumptions": st["assumptions"],
+                        "identity": _trace_identity(st),
+                        "source_anchor": "verified" if raw is not None else "unchecked",
                         "proof": st.get("proof"),
                     }
                 )
@@ -174,5 +215,6 @@ def validate(doc, roots: list[Path] | None = None):
         "works": list(works),
         "figures": list(figures),
         "traces": traces,
+        "trace_comparisons": _compare_trace_identities(traces),
         "uninterpreted_extensions": sorted(set(extensions) - {KEY}),
     }
