@@ -89,6 +89,108 @@ def test_schema_and_examples(capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["verified_blobs"] == 0
     assert len({x["term"] for x in data["traces"]}) == 3
+    traces = {row["statement"]: row for row in data["traces"]}
+    assert traces["eq:efe"]["identity"]["role"] == "policy-score"
+    assert traces["eq:gfe_future"]["identity"]["role"] == "generalized-future-contribution"
+    assert traces["eq:vfe"]["source_anchor"] == "unchecked"
+    assert data["trace_comparisons"] == [
+        {
+            "term": "term-variational-free-energy",
+            "left": {"work": "fep", "statement": "eq:eq_VFE_functional"},
+            "right": {"work": "gnn", "statement": "eq:vfe"},
+            "status": "assumptions-mismatch",
+            "differences": ["conditioning", "role", "support"],
+            "mathematical_equivalence": "unassessed",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("label", "field", "value"),
+    [
+        ("eq:efe", "role", "fixed-observation"),
+        ("eq:efe", "conditioning", ["observation"]),
+        ("eq:efe", "preference", "not-applicable"),
+        ("eq:vfe", "conditioning", ["observation", "policy"]),
+        ("eq:vfe", "horizon", "three steps"),
+        ("eq:gfe_future", "horizon", None),
+        ("eq:gfe_future", "role", "generalized-objective"),
+    ],
+)
+def test_energy_identity_rejects_conflicting_declarations(label, field, value):
+    data = read(example.read_bytes())
+    statements = data["works"][1]["sections"][0]["statements"]
+    identity = next(st["identity"] for st in statements if st["id"] == label)
+    if value is None:
+        del identity[field]
+    else:
+        identity[field] = value
+    with pytest.raises(ValidationError):
+        Draft202012Validator(schema()).validate(data)
+    with pytest.raises(ValidationError):
+        validate(data)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("conditioning", ["observation", "policy\n"]),
+        ("support", ["positive-outcome-preferences\n"]),
+    ],
+)
+def test_energy_identity_rejects_trailing_newlines(field, value, tmp_path, capsys):
+    data = read(example.read_bytes())
+    statements = data["works"][1]["sections"][0]["statements"]
+    identity = next(st["identity"] for st in statements if st["id"] == "eq:vfe")
+    identity[field] = value
+    with pytest.raises(ValidationError) as error:
+        Draft202012Validator(schema()).validate(data)
+    assert error.value.validator == "pattern"
+    assert list(error.value.path)[-3:-1] == ["identity", field]
+
+    profile = tmp_path / "energies.json"
+    profile.write_text(json.dumps(data))
+    assert main(["check", str(profile)]) == 2
+    assert f".identity.{field}[" in capsys.readouterr().err
+
+
+def test_pinned_anchors_and_comparison_are_independent(paper):
+    root, data, st = paper
+    section = data["works"][0]["sections"][0]
+    anchor_path = root / section["source"]["path"]
+    anchor_path.write_text("$$x=1$$ {#eq:vfe}\n$$x=2$$ {#eq:alternative}\n")
+    section["source"]["sha256"] = sha256(anchor_path.read_bytes()).hexdigest()
+    data["revisions"]["paper"] = commit(root)
+    st["identity"] = {
+        "role": "policy-score",
+        "conditioning": ["policy", "observation"],
+        "horizon": "one step",
+        "preference": "outcome-preference-law",
+        "support": ["positive-outcome-preferences"],
+    }
+    other = {
+        **st,
+        "id": "eq:alternative",
+        "identity": {**st["identity"], "conditioning": ["observation", "policy"]},
+    }
+    section["statements"].append(other)
+
+    result = validate(data, [root])
+    assert [row["source_anchor"] for row in result["traces"]] == ["verified", "verified"]
+    (comparison,) = result["trace_comparisons"]
+    assert comparison["status"] == "declared-assumptions-match"
+    assert comparison["differences"] == []
+    assert comparison["mathematical_equivalence"] == "unassessed"
+
+    other["identity"]["horizon"] = "two steps"
+    (comparison,) = validate(data)["trace_comparisons"]
+    assert comparison["status"] == "assumptions-mismatch"
+    assert comparison["differences"] == ["horizon"]
+
+    del other["identity"]
+    (comparison,) = validate(data)["trace_comparisons"]
+    assert comparison["status"] == "unassessed"
+    assert comparison["differences"] is None
 
 
 def test_committed_snapshot(paper, tmp_path):
@@ -96,6 +198,7 @@ def test_committed_snapshot(paper, tmp_path):
     result = validate(data, [root])
     assert result["verified_blobs"] == 4
     assert result["traces"][0]["bridge"] == "resolved"
+    assert result["traces"][0]["identity"] == {"status": "unassessed"}
     (root / "proof.lean").write_text("changed")
     assert validate(data, [root]) == result
     head = commit(root)
