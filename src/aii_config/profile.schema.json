@@ -140,6 +140,9 @@
                         "type": "string",
                         "pattern": "\\S"
                       },
+                      "identity": {
+                        "$ref": "#/$defs/energy-identity"
+                      },
                       "gnn": {
                         "type": "string",
                         "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
@@ -225,6 +228,82 @@
     }
   },
   "$defs": {
+    "energy-identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "conditioning", "preference", "support"],
+      "properties": {
+        "role": {
+          "enum": [
+            "variational-bound",
+            "fixed-observation",
+            "policy-score",
+            "generalized-future-contribution"
+          ]
+        },
+        "conditioning": {
+          "$ref": "#/$defs/assumption-keys"
+        },
+        "horizon": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "preference": {
+          "$ref": "#/$defs/assumption-key"
+        },
+        "support": {
+          "$ref": "#/$defs/assumption-keys"
+        }
+      },
+      "if": {
+        "properties": {
+          "role": { "enum": ["policy-score", "generalized-future-contribution"] }
+        }
+      },
+      "then": {
+        "required": ["horizon"],
+        "properties": {
+          "preference": { "not": { "const": "not-applicable" } }
+        }
+      },
+      "else": {
+        "not": { "required": ["horizon"] },
+        "properties": {
+          "preference": { "const": "not-applicable" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "role": { "const": "fixed-observation" } } },
+          "then": {
+            "properties": {
+              "conditioning": {
+                "contains": { "const": "observation" },
+                "not": { "contains": { "const": "policy" } }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "role": { "const": "policy-score" } } },
+          "then": {
+            "properties": {
+              "conditioning": { "contains": { "const": "policy" } }
+            }
+          }
+        }
+      ]
+    },
+    "assumption-key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\\s\\S])"
+    },
+    "assumption-keys": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/assumption-key" },
+      "minItems": 1,
+      "uniqueItems": true
+    },
     "source": {
       "type": "object",
       "additionalProperties": false,
