@@ -276,6 +276,13 @@ def test_invalid_input(tmp_path):
     assert main(["verify", str(example), str(tmp_path)]) == 2
 
 
+def test_deeply_nested_profile_is_a_reader_error(tmp_path, capsys):
+    profile = tmp_path / "deep.json"
+    profile.write_text("[" * 100_000 + "]" * 100_000)
+    assert main(["check", str(profile)]) == 2
+    assert capsys.readouterr().err.startswith("aii-config: ")
+
+
 def test_source_order():
     base = "docs/manuscript/"
     paths = [base + n + ".md" for n in ("11_results", "2_design", "S02_added")]
