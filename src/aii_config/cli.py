@@ -63,6 +63,7 @@ def main(argv=None):
         TypeError,
         OSError,
         AttributeError,
+        RecursionError,
         subprocess.CalledProcessError,
     ) as e:
         print(f"aii-config: {e}", file=sys.stderr)
