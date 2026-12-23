@@ -26,8 +26,23 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: uv lock --check
       - run: uv sync --frozen
+      # aii-publish is a pinned dev dependency (see [tool.uv.sources]); Pandoc is
+      # the only external tool the runner image does not provide.
+      - name: Install Pandoc
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pandoc
+      - name: Confirm optional integration tools
+        run: |
+          uv run --frozen aii-publish --help > /dev/null
+          pandoc --version
       - run: uv run --frozen ruff check
       - run: uv run --frozen ruff format --check
       - run: uv run --frozen mypy src
-      - run: uv run --frozen pytest --cov=aii_config --cov-fail-under=75 --durations=5
+      - run: uv run --frozen pytest --cov=aii_config --cov-fail-under=75 --durations=5 -rs
+      # Fail if installing the tools above did not actually exercise the
+      # index/preflight path; a skip here means CI lost its integration coverage.
+      - name: Run the optional integration tests without skips
+        run: |
+          output="$(uv run --frozen pytest -q -rs tests/test_profile.py::test_index_hashes_only_real_chapters tests/test_profile.py::test_portable_review_keeps_a_complete_batch)"
+          printf '%s\n' "$output"
+          ! printf '%s\n' "$output" | grep -q 'SKIPPED'
       - run: uv build --wheel

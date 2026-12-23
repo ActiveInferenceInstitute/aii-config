@@ -17,6 +17,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "aii-publish" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -33,6 +34,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aii-publish", git = "https://github.com/ActiveInferenceInstitute/aii-publish.git?rev=ef04df504de5000cd88e8e8e8fac0426304187e9" },
     { name = "mypy", specifier = ">=1.15,<3" },
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "pytest-cov", specifier = ">=6,<9" },
@@ -40,6 +42,11 @@ dev = [
     { name = "types-jsonschema", specifier = ">=4.26,<5" },
     { name = "types-pyyaml", specifier = ">=6.0.12,<7" },
 ]
+
+[[package]]
+name = "aii-publish"
+version = "2026.12.16"
+source = { git = "https://github.com/ActiveInferenceInstitute/aii-publish.git?rev=ef04df504de5000cd88e8e8e8fac0426304187e9#ef04df504de5000cd88e8e8e8fac0426304187e9" }
 
 [[package]]
 name = "ast-serialize"
