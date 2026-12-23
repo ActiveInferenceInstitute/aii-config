@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from hashlib import sha256
 from pathlib import Path
@@ -358,6 +359,41 @@ def test_index_hashes_only_real_chapters(paper):
     row = index([root])["repositories"][0]
     assert row["metadata"] == audit([root])["repositories"][0]["metadata"]
     assert row["metadata"]["cover_source"] == "book.cover"
+    assert list(row["sha256"]) == ["docs/manuscript/02_law.md"]
+    assert row["index"]["formalisms"] == [{"kind": "equation", "label": "eq:vfe", "number": 1}]
+
+
+def test_index_preflight_runs_with_a_stub_renderer(paper, tmp_path, monkeypatch, capsys):
+    """The index/preflight path is exercised without an installed aii-publish."""
+    root, _, _ = paper
+    stub = tmp_path / "bin" / "aii-publish"
+    stub.parent.mkdir()
+    stub.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        "  *--check*)\n"
+        '    printf \'%s\\n\' \'{"schema":"aii-publish/preflight-v1","status":"pass"}\'\n'
+        "    exit 0 ;;\n"
+        "esac\n"
+        "out= index=\n"
+        "while [ $# -gt 0 ]; do\n"
+        '  case "$1" in\n'
+        "    -o) out=$2; shift 2 ;;\n"
+        "    --index) index=$2; shift 2 ;;\n"
+        "    *) shift ;;\n"
+        "  esac\n"
+        "done\n"
+        'printf \'%s\\n\' \'{"schema":"aii-publish/document-v1"}\' > "$out"\n'
+        'printf \'%s\\n\' \'{"schema":"aii-publish/index-v1","formalisms":'
+        '[{"kind":"equation","label":"eq:vfe","number":1}]}\' > "$index"\n',
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
+
+    assert main(["index", str(root), "--preflight", "--require-labels"]) == 0
+    row = json.loads(capsys.readouterr().out)["repositories"][0]
+    assert row["preflight"] == {"status": "pass"}
     assert list(row["sha256"]) == ["docs/manuscript/02_law.md"]
     assert row["index"]["formalisms"] == [{"kind": "equation", "label": "eq:vfe", "number": 1}]
 

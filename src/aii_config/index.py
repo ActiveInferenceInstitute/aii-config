@@ -89,7 +89,8 @@ def index(roots: list[Path], *, check=False, require_labels=False):
                         f"{root.name} failed to index: {result.stderr.decode(errors='replace')[:400]}"
                     )
                 row["index"] = read((out / "index.json").read_bytes())
-                row["sha256"] = hashes
+                if "sha256" not in row:
+                    row["sha256"] = hashes
     records["schema"] = "aii-config/index-v2" if check else "aii-config/index-v1"
     if check:
         records["require_labels"] = require_labels
