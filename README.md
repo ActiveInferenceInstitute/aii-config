@@ -49,11 +49,11 @@ uv run --frozen aii-config audit ../gnn-viz ../fep_formal > "$out/sources.json"
 
 Check `disposition` and `sources` against the local renderer. Discovery recognizes numbered chapters, S supplements, nested sections and component manuscripts. Retained PDFs and unfamiliar layouts receive separate dispositions. Only regular Git files supply chapters, metadata or retained PDFs. Entries such as symlinks (mode `120000`) appear in `excluded_entries` and never count as second chapters.
 
-For numbering, install Pandoc and [aii-publish](https://github.com/ActiveInferenceInstitute/aii-publish) on your executable search path. If you have that sibling checkout, the following commands expose its locked environment to the indexer.
+For numbering, install Pandoc. [aii-publish](https://github.com/ActiveInferenceInstitute/aii-publish) is a pinned dev dependency, so `uv sync` installs its executable into this project's environment. If you prefer a separate sibling checkout, put that executable on your search path instead.
 
 ```sh
-(cd ../aii-publish && uv sync --frozen)
-PATH="$PWD/../aii-publish/.venv/bin:$PATH" uv run --frozen aii-config index \
+uv sync --frozen
+uv run --frozen aii-config index \
   ../gnn-viz ../fep_formal > "$out/preview.json"
 ```
 
@@ -80,12 +80,13 @@ See the [repository skill bundle](skills/README.md) for portable procedures, pin
 
 ## Check portability across several manuscripts
 
-Install Pandoc and an `aii-publish` executable that supports
-`--check --diagnostics`. Use each repository's actual checkout path.
+Install Pandoc; after `uv sync`, `uv run` provides the pinned `aii-publish`
+executable that supports `--check --diagnostics`. Use each repository's actual
+checkout path.
 
 ```sh
-aii-config index --preflight ../fep_formal ../Generalized_Notation_Notation
-aii-config index --require-labels ../Active_Fedference ../active_inference_language_model
+uv run --frozen aii-config index --preflight ../fep_formal ../Generalized_Notation_Notation
+uv run --frozen aii-config index --require-labels ../Active_Fedference ../active_inference_language_model
 ```
 
 Plain `index` retains the v1 output. Each opt-in command emits

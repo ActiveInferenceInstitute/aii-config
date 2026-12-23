@@ -11,7 +11,7 @@ For the [conditioning comparison](docs/conditioning.md), run the two counterexam
 
 ## Exercise the optional integration
 
-Place Pandoc and the [aii-publish executable](https://github.com/ActiveInferenceInstitute/aii-publish) on PATH. The index test skips when either is missing. For changes to numbering, run this test with both programs available and confirm that it passed.
+`uv sync` installs the pinned [aii-publish executable](https://github.com/ActiveInferenceInstitute/aii-publish) from the dev dependency group; place Pandoc on PATH (CI installs it with apt). The index test skips when either is missing, so when changing numbering run this test and confirm that it passed rather than skipped.
 
 ```sh
 uv run --frozen pytest -q -rs tests/test_profile.py::test_index_hashes_only_real_chapters
