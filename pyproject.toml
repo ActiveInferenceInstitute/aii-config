@@ -22,7 +22,15 @@ aii-config = "aii_config.cli:main"
 packages = ["src/aii_config"]
 
 [dependency-groups]
-dev = ["pytest>=8.3,<10", "pytest-cov>=6,<9", "mypy>=1.15,<3", "ruff>=0.12,<1", "types-PyYAML>=6.0.12,<7", "types-jsonschema>=4.26,<5"]
+dev = [
+    "pytest>=8.3,<10",
+    "pytest-cov>=6,<9",
+    "mypy>=1.15,<3",
+    "ruff>=0.12,<1",
+    "types-PyYAML>=6.0.12,<7",
+    "types-jsonschema>=4.26,<5",
+    "aii-publish",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -40,3 +48,8 @@ check_untyped_defs = true
 
 [tool.coverage.report]
 fail_under = 75
+
+# Test-only integration executable. Pin the exact commit so CI and a local
+# `uv sync` exercise the index/preflight path against identical code.
+[tool.uv.sources]
+aii-publish = { git = "https://github.com/ActiveInferenceInstitute/aii-publish.git", rev = "ef04df504de5000cd88e8e8e8fac0426304187e9" }
