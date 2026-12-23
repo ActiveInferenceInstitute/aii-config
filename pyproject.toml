@@ -22,7 +22,7 @@ aii-config = "aii_config.cli:main"
 packages = ["src/aii_config"]
 
 [dependency-groups]
-dev = ["pytest>=8.3,<10", "pytest-cov>=6,<9", "mypy>=1.15,<3", "ruff>=0.12,<1", "types-PyYAML", "types-jsonschema"]
+dev = ["pytest>=8.3,<10", "pytest-cov>=6,<9", "mypy>=1.15,<3", "ruff>=0.12,<1", "types-PyYAML>=6.0.12,<7", "types-jsonschema>=4.26,<5"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
