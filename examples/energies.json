@@ -45,6 +45,12 @@
               "term": "term-variational-free-energy",
               "gnn": "VariationalFreeEnergy",
               "assumptions": "Assume a posterior and nonnegative surprisal. Evidence construction requires a separate model.",
+              "identity": {
+                "role": "variational-bound",
+                "conditioning": ["posterior", "surprisal"],
+                "preference": "not-applicable",
+                "support": ["nonnegative-supplied-surprisal"]
+              },
               "proof": {
                 "source": {
                   "repository": "fep_formal",
@@ -82,19 +88,42 @@
               "id": "eq:vfe",
               "term": "term-variational-free-energy",
               "gnn": "VariationalFreeEnergy",
-              "assumptions": "The observation is fixed with positive evidence. The variational belief is supported by the joint law at that observation."
+              "assumptions": "The observation is fixed with positive evidence. The variational belief is supported by the joint law at that observation.",
+              "identity": {
+                "role": "fixed-observation",
+                "conditioning": ["observation"],
+                "preference": "not-applicable",
+                "support": ["positive-evidence", "variational-belief-supported-by-joint"]
+              }
             },
             {
               "id": "eq:efe",
               "term": "term-expected-free-energy",
               "gnn": "ExpectedFreeEnergy",
-              "assumptions": "The predictive law depends on the policy. Positive outcome preferences and the selected horizon define the score."
+              "assumptions": "The predictive law depends on the policy. Positive outcome preferences and the selected horizon define the score.",
+              "identity": {
+                "role": "policy-score",
+                "conditioning": ["policy"],
+                "horizon": "selected policy horizon",
+                "preference": "outcome-preference-law",
+                "support": ["positive-outcome-preferences"]
+              }
             },
             {
               "id": "eq:gfe_future",
               "term": "term-generalized-free-energy",
               "gnn": "GeneralizedFreeEnergy",
-              "assumptions": "One finite future contribution. The candidate state law must be supported by the prediction and its predicted outcomes by the preference law."
+              "assumptions": "One finite future contribution. The candidate state law must be supported by the prediction and its predicted outcomes by the preference law.",
+              "identity": {
+                "role": "generalized-future-contribution",
+                "conditioning": ["candidate-state-law", "prediction"],
+                "horizon": "one finite future contribution",
+                "preference": "outcome-preference-law",
+                "support": [
+                  "candidate-state-law-supported-by-prediction",
+                  "predicted-outcomes-supported-by-preferences"
+                ]
+              }
             }
           ]
         }
