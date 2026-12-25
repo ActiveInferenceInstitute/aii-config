@@ -494,3 +494,76 @@ def test_portable_review_keeps_a_complete_batch(tmp_path, capsys):
             assert "index" in record
     assert main(["index", "--preflight", roots[4]]) == 0
     assert json.loads(capsys.readouterr().out)["repositories"][0]["preflight"]["status"] == "pass"
+
+
+def test_run_command_closes_stdin_and_bounds_timeout():
+    import sys
+
+    from aii_config.profile import ExternalCommandTimeout, run_command
+
+    result = run_command(
+        [sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"],
+        timeout=10,
+    )
+    assert result.stdout.strip() == b"''"
+
+    with pytest.raises(ExternalCommandTimeout) as error:
+        run_command([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.2)
+    assert "timed out after 0.2s" in str(error.value)
+
+
+def test_run_command_diagnostic_is_bounded():
+    import sys
+
+    from aii_config.profile import ExternalCommandError, run_command
+
+    with pytest.raises(ExternalCommandError) as error:
+        run_command(
+            [sys.executable, "-c", "import sys; sys.stderr.write('x' * 5000); sys.exit(3)"],
+            timeout=10,
+        )
+    message = str(error.value)
+    assert "exited with status 3" in message
+    assert "xxx" in message
+    assert len(message) < 500
+
+
+def test_run_command_invalid_timeout_override(monkeypatch):
+    from aii_config.profile import resolve_timeout
+
+    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "0")
+    with pytest.raises(ValueError):
+        resolve_timeout()
+    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "not-a-number")
+    with pytest.raises(ValueError):
+        resolve_timeout()
+
+
+def test_index_preflight_timeout_is_reported(tmp_path, capsys, monkeypatch):
+    root = tmp_path / "paper"
+    root.mkdir()
+    run(root, "init", "-q")
+    folder = root / "docs/manuscript"
+    folder.mkdir(parents=True)
+    (folder / "01_model.md").write_text("$$x=1$$ {#eq:vfe}\n")
+    commit(root)
+    stub = tmp_path / "bin" / "aii-publish"
+    stub.parent.mkdir()
+    stub.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "0.2")
+    assert main(["index", str(root), "--preflight"]) == 2
+    assert "timed out" in capsys.readouterr().err
+
+
+def test_git_timeout_maps_to_cli_error_code(paper, tmp_path, capsys, monkeypatch):
+    root, _, _ = paper
+    stub = tmp_path / "bin" / "git"
+    stub.parent.mkdir()
+    stub.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "0.2")
+    assert main(["audit", str(root)]) == 2
+    assert "timed out" in capsys.readouterr().err
