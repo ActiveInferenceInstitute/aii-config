@@ -2,22 +2,20 @@
 
 import hashlib
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
 from .audit import audit
-from .profile import git, read, roots_by_name
+from .profile import git, read, roots_by_name, run_command
 
 
 def preflight(renderer, texts, base, sources, require_labels):
     """Ask the same installed writer about the complete work and map staging names back."""
     problem = {"status": "processing-error"}
     flags = ["--require-labels"] if require_labels else []
-    result = subprocess.run(
+    result = run_command(
         [renderer, "--check", "--diagnostics", *flags, *texts],
         cwd=base,
-        capture_output=True,
         check=False,
     )
     try:
@@ -68,7 +66,7 @@ def index(roots: list[Path], *, check=False, require_labels=False):
                 row["preflight"] = preflight(renderer, texts, base, row["sources"], require_labels)
             with tempfile.TemporaryDirectory(dir=tmp) as current:
                 out = Path(current)
-                result = subprocess.run(
+                result = run_command(
                     [
                         renderer,
                         *texts,
@@ -78,16 +76,13 @@ def index(roots: list[Path], *, check=False, require_labels=False):
                         str(out / "index.json"),
                     ],
                     cwd=base,
-                    capture_output=True,
                     check=False,
                 )
                 if result.returncode:
                     if check:
                         row["preview_error"] = True
                         continue
-                    raise ValueError(
-                        f"{root.name} failed to index: {result.stderr.decode(errors='replace')[:400]}"
-                    )
+                    raise ValueError(f"{root.name} failed to index: {result.stderr[:400]}")
                 row["index"] = read((out / "index.json").read_bytes())
                 if "sha256" not in row:
                     row["sha256"] = hashes

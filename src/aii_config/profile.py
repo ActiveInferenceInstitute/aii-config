@@ -1,8 +1,12 @@
 """Validate an edition independently of any one renderer or Git hosting service."""
 
 import json
+import os
 import re
+import signal
 import subprocess
+import tempfile
+from dataclasses import dataclass
 from hashlib import sha256
 from importlib.resources import files
 from itertools import combinations
@@ -33,8 +37,124 @@ def schema():
     return read(files("aii_config").joinpath("profile.schema.json").read_bytes())
 
 
-def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.PIPE)
+SUBPROCESS_TIMEOUT_ENV = "AII_CONFIG_SUBPROCESS_TIMEOUT"
+DEFAULT_SUBPROCESS_TIMEOUT = 60.0
+MAX_DIAGNOSTIC_BYTES = 400
+
+
+class ExternalCommandError(ValueError):
+    """A bounded external command failed or could not be started."""
+
+
+class ExternalCommandTimeout(ExternalCommandError):
+    """A bounded external command exceeded its configured timeout."""
+
+
+@dataclass
+class CommandResult:
+    returncode: int
+    stdout: bytes
+    stderr: str
+
+
+def resolve_timeout(timeout: float | None = None) -> float:
+    """Resolve an explicit or environment-configured positive timeout."""
+    if timeout is None:
+        raw = os.environ.get(SUBPROCESS_TIMEOUT_ENV)
+        if raw is None or not raw.strip():
+            return DEFAULT_SUBPROCESS_TIMEOUT
+        try:
+            timeout = float(raw)
+        except ValueError as exc:
+            raise ValueError(f"{SUBPROCESS_TIMEOUT_ENV} must be a positive number") from exc
+    if timeout <= 0:
+        raise ValueError("subprocess timeout must be positive")
+    return float(timeout)
+
+
+def _terminate(process: subprocess.Popen) -> None:
+    """Terminate the child (and its process group on POSIX) and reap it."""
+    if process.poll() is not None:
+        return
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGTERM)
+        else:
+            process.terminate()
+    except (ProcessLookupError, OSError):
+        pass
+    try:
+        process.wait(timeout=2)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except (ProcessLookupError, OSError):
+        pass
+    try:
+        process.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def _tail(file, limit: int = MAX_DIAGNOSTIC_BYTES) -> str:
+    file.seek(0)
+    data = file.read(limit + 1)[:limit]
+    text = data.decode(errors="replace").strip()
+    return text
+
+
+def run_command(
+    command: list[str],
+    *,
+    cwd: Path | str | None = None,
+    timeout: float | None = None,
+    check: bool = True,
+) -> CommandResult:
+    """Run an external command with closed stdin, bounded stderr and timeout."""
+    duration = resolve_timeout(timeout)
+    with tempfile.TemporaryFile() as error_file:
+        try:
+            process = subprocess.Popen(
+                command,
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=error_file,
+                start_new_session=os.name == "posix",
+            )
+        except OSError as exc:
+            raise ExternalCommandError(f"failed to start {command[0]}: {exc}") from exc
+        try:
+            stdout, _ = process.communicate(timeout=duration)
+        except subprocess.TimeoutExpired as exc:
+            _terminate(process)
+            try:
+                process.communicate(timeout=2)
+            except (subprocess.TimeoutExpired, ValueError, OSError):
+                pass
+            diagnostic = _tail(error_file)
+            message = f"{command[0]} timed out after {duration:g}s"
+            if diagnostic:
+                message = f"{message}: {diagnostic}"
+            raise ExternalCommandTimeout(message) from exc
+        diagnostic = _tail(error_file)
+    if check and process.returncode:
+        message = f"{command[0]} exited with status {process.returncode}"
+        if diagnostic:
+            message = f"{message}: {diagnostic}"
+        raise ExternalCommandError(message)
+    return CommandResult(int(process.returncode or 0), stdout or b"", diagnostic)
+
+
+def git(root, *args, timeout: float | None = None):
+    """Read pinned Git data with closed stdin and a bounded timeout."""
+    result = run_command(["git", "-C", str(root), *args], timeout=timeout, check=True)
+    return result.stdout
 
 
 def roots_by_name(roots):
