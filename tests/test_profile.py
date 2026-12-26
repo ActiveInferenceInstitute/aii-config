@@ -839,11 +839,14 @@ def test_index_timeout_is_reported(tmp_path, capsys, monkeypatch, phase):
     )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
-    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "0.2")
+    # Allow the new shell script to start and emit its diagnostic before
+    # timing out. The stub stalls for 30 s. The runner tests separately
+    # exercise the 0.2 s deadline without assuming the child has started.
+    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "2")
     assert main(["index", str(root), "--preflight"]) == 2
     captured = capsys.readouterr()
     assert not captured.out
-    assert f"aii-publish timed out after 0.2s: renderer stalled during {phase}" in captured.err
+    assert f"aii-publish timed out after 2s: renderer stalled during {phase}" in captured.err
 
 
 def test_git_timeout_maps_to_cli_error_code(paper, tmp_path, capsys, monkeypatch):
