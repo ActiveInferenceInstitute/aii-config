@@ -1,15 +1,30 @@
 import json
 import os
 import subprocess
+import sys
+import threading
+import time
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
 
+from aii_config import profile
 from aii_config.audit import audit, metadata, ordered
 from aii_config.cli import main
-from aii_config.profile import read, schema, validate
+from aii_config.profile import (
+    ExternalCommandError,
+    ExternalCommandOutputError,
+    ExternalCommandTimeout,
+    git,
+    read,
+    resolve_timeout,
+    run_command,
+    schema,
+    validate,
+)
 
 example = Path(__file__).parents[1] / "examples/energies.json"
 
@@ -284,6 +299,159 @@ def test_deeply_nested_profile_is_a_reader_error(tmp_path, capsys):
     assert capsys.readouterr().err.startswith("aii-config: ")
 
 
+def test_multiple_manuscript_configs_are_ambiguous(paper, capsys):
+    root, _, _ = paper
+    folder = root / "docs/manuscript"
+    (folder / "config.yaml").write_text("paper: {title: YAML}\n")
+    (folder / "config.json").write_text('{"paper": {"title": "JSON"}}\n')
+    revision = commit(root)
+    assert main(["audit", str(root)]) == 0
+    row = json.loads(capsys.readouterr().out)["repositories"][0]
+    assert row["commit"] == revision
+    assert row["metadata"] == {"status": "needs-adapter"}
+    assert row["sources"] == ["docs/manuscript/02_law.md"]
+
+
+def test_bounded_runner_rejects_oversized_output():
+    for stream in ("stdout", "stderr"):
+        command = [sys.executable, "-c", f"import sys; sys.{stream}.write('x' * 8192)"]
+        with pytest.raises(ExternalCommandOutputError, match="output exceeded"):
+            run_command(command, timeout=5.0, max_output_bytes=1024)
+
+
+@pytest.mark.parametrize(
+    ("mode", "timeout", "max_output_bytes"),
+    [("timeout", 2.0, None), ("overflow", 10.0, 1024), ("exited", 2.0, None)],
+)
+def test_bounded_runner_kills_descendants(tmp_path, mode, timeout, max_output_bytes):
+    pidfile = tmp_path / "descendant.pid"
+    script = (
+        "import subprocess, sys, time; from pathlib import Path; "
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+        f"Path({str(pidfile)!r}).write_text(str(child.pid)); "
+        + ("sys.stdout.write('x' * 8192); sys.stdout.flush(); " if mode == "overflow" else "")
+        + ("time.sleep(60)" if mode != "exited" else "")
+    )
+    error = ExternalCommandOutputError if mode == "overflow" else ExternalCommandTimeout
+    with pytest.raises(error):
+        run_command(
+            [sys.executable, "-c", script],
+            timeout=timeout,
+            max_output_bytes=max_output_bytes,
+        )
+    pid = int(pidfile.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        state = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True, check=False
+        ).stdout.strip()
+        if not state or state.startswith("Z"):
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail(f"descendant process {pid} survived {mode}")
+
+
+def test_large_git_blob_verifies_and_indexes(paper, tmp_path, monkeypatch):
+    from aii_config.index import index
+
+    root, data, _ = paper
+    section = data["works"][0]["sections"][0]
+    chapter = root / section["source"]["path"]
+    chapter.write_text("$$x=1$$ {#eq:vfe}\n" + "x" * (16 * 1024 * 1024))
+    data["revisions"]["paper"] = commit(root)
+    section["source"]["sha256"] = sha256(chapter.read_bytes()).hexdigest()
+    assert validate(data, [root])["verified_blobs"] == 4
+
+    stub = tmp_path / "bin" / "aii-publish"
+    stub.parent.mkdir()
+    stub.write_text(
+        "#!/bin/sh\n"
+        "out= index=\n"
+        "while [ $# -gt 0 ]; do\n"
+        '  case "$1" in\n'
+        "    -o) out=$2; shift 2 ;;\n"
+        "    --index) index=$2; shift 2 ;;\n"
+        "    *) shift ;;\n"
+        "  esac\n"
+        "done\n"
+        'printf \'%s\\n\' \'{"schema":"aii-publish/document-v1"}\' > "$out"\n'
+        'printf \'%s\\n\' \'{"schema":"aii-publish/index-v1","formalisms":[]}\' > "$index"\n',
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
+
+    row = index([root])["repositories"][0]
+    assert row["sha256"] == {section["source"]["path"]: section["source"]["sha256"]}
+    assert row["index"]["schema"] == "aii-publish/index-v1"
+
+
+def test_git_output_is_bounded(tmp_path, monkeypatch):
+    stub = tmp_path / "bin" / "git"
+    stub.parent.mkdir()
+    stub.write_text("#!/bin/sh\nprintf '%08192d' 0\n", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setattr(profile, "MAX_COMMAND_OUTPUT_BYTES", 1024)
+    with pytest.raises(ValueError, match="output exceeded"):
+        git(tmp_path)
+
+
+@pytest.mark.parametrize("phase", ["preflight", "preview"])
+def test_index_oversized_renderer_output_is_a_finding(paper, tmp_path, monkeypatch, phase):
+    from aii_config.index import index
+
+    root, _, _ = paper
+    stub = tmp_path / "bin" / "aii-publish"
+    stub.parent.mkdir()
+    preflight = (
+        "printf '%08192d' 0"
+        if phase == "preflight"
+        else """printf '%s\\n' '{"schema":"aii-publish/preflight-v1","status":"pass"}'"""
+    )
+    preview = (
+        """printf '%08192d' 0 > "$index" """
+        if phase == "preview"
+        else """printf '%s\\n' '{"schema":"aii-publish/index-v1","formalisms":[]}' > "$index" """
+    )
+    stub.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        "  *--check*)\n"
+        f"    {preflight}\n"
+        "    exit 0 ;;\n"
+        "esac\n"
+        "out= index=\n"
+        "while [ $# -gt 0 ]; do\n"
+        '  case "$1" in\n'
+        "    -o) out=$2; shift 2 ;;\n"
+        "    --index) index=$2; shift 2 ;;\n"
+        "    *) shift ;;\n"
+        "  esac\n"
+        "done\n"
+        'printf \'%s\\n\' \'{"schema":"aii-publish/document-v1"}\' > "$out"\n'
+        f"{preview}\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setattr(profile, "MAX_COMMAND_OUTPUT_BYTES", 1024)
+    monkeypatch.setattr("aii_config.index.MAX_COMMAND_OUTPUT_BYTES", 1024)
+    row = index([root], check=True)["repositories"][0]
+    if phase == "preflight":
+        assert row["preflight"] == {"status": "processing-error"}
+        assert row["index"]["schema"] == "aii-publish/index-v1"
+    else:
+        assert row["preflight"] == {"status": "pass"}
+        assert row["preview_error"] is True
+        assert "index" not in row
+
+
 def test_source_order():
     base = "docs/manuscript/"
     paths = [base + n + ".md" for n in ("11_results", "2_design", "S02_added")]
@@ -497,10 +665,6 @@ def test_portable_review_keeps_a_complete_batch(tmp_path, capsys):
 
 
 def test_run_command_closes_stdin_and_bounds_timeout():
-    import sys
-
-    from aii_config.profile import ExternalCommandTimeout, run_command
-
     result = run_command(
         [sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"],
         timeout=10,
@@ -512,11 +676,106 @@ def test_run_command_closes_stdin_and_bounds_timeout():
     assert "timed out after 0.2s" in str(error.value)
 
 
+def test_run_command_shares_cleanup_deadline(monkeypatch):
+    popen = subprocess.Popen
+    elapsed = 0.0
+    children = []
+
+    def slow_reap(*args, **kwargs):
+        child = popen(*args, **kwargs)
+        children.append(child)
+        wait = child.wait
+
+        def reap(timeout=None):
+            nonlocal elapsed
+            returncode = wait(timeout=timeout)
+            elapsed += 0.75
+            return returncode
+
+        monkeypatch.setattr(child, "wait", reap)
+        return child
+
+    def slow_reader(*, target, args, daemon):
+        thread = threading.Thread(target=target, args=args, daemon=daemon)
+        join = thread.join
+
+        def delayed_join(timeout):
+            nonlocal elapsed
+            # Model a reader using all the remaining time without a wall-clock assertion.
+            elapsed += timeout
+            join(timeout=timeout)
+
+        monkeypatch.setattr(thread, "join", delayed_join)
+        return thread
+
+    monkeypatch.setattr(profile, "time", SimpleNamespace(monotonic=lambda: elapsed))
+    monkeypatch.setattr(
+        profile, "threading", SimpleNamespace(Event=threading.Event, Thread=slow_reader)
+    )
+    monkeypatch.setattr(profile.subprocess, "Popen", slow_reap)
+    with pytest.raises(ExternalCommandTimeout):
+        run_command([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.05)
+    assert children[0].returncode is not None
+    assert elapsed <= 1.0
+
+
+@pytest.mark.parametrize("read_in_flight", [False, True], ids=["not-started", "in-flight"])
+def test_run_command_closes_held_stderr_on_timeout(monkeypatch, read_in_flight):
+    popen = subprocess.Popen
+    read_fd, write_fd = os.pipe()
+    with (
+        os.fdopen(read_fd, "rb", buffering=0) as reader,
+        os.fdopen(write_fd, "wb", buffering=0) as writer,
+    ):
+
+        def hold_stderr(*args, **kwargs):
+            # Keep a second writer open beyond the subprocess lifetime.
+            kwargs["stderr"] = writer
+            child = popen(*args, **kwargs)
+            child.stderr = reader
+            return child
+
+        cancelled = threading.Event()
+        reads = []
+        if read_in_flight:
+            read_stderr = reader.read
+
+            def finish_read_after_cancellation(size):
+                chunk = read_stderr(size)
+                if chunk:
+                    reads.append(chunk)
+                    cancelled.wait(timeout=5)
+                return chunk
+
+            monkeypatch.setattr(reader, "read", finish_read_after_cancellation)
+
+        def delayed_reader(*, target, args, daemon):
+            def read():
+                # Simulate a stderr reader that wasn't scheduled until cancellation.
+                if args[0] is reader and not read_in_flight:
+                    cancelled.wait(timeout=5)
+                target(*args)
+
+            return threading.Thread(target=read, daemon=daemon)
+
+        diagnostic = b"held stderr\n"
+        writer.write(diagnostic + b"x" * 800)
+        monkeypatch.setattr(
+            profile, "threading", SimpleNamespace(Event=lambda: cancelled, Thread=delayed_reader)
+        )
+        monkeypatch.setattr(profile.subprocess, "Popen", hold_stderr)
+        with pytest.raises(ExternalCommandTimeout, match=": held stderr$"):
+            run_command(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                timeout=0.5,
+                max_output_bytes=len(diagnostic),
+            )
+        if read_in_flight:
+            assert reads == [diagnostic + b"x"]
+        assert reader.closed
+
+
 def test_run_command_diagnostic_is_bounded():
-    import sys
-
-    from aii_config.profile import ExternalCommandError, run_command
-
     with pytest.raises(ExternalCommandError) as error:
         run_command(
             [sys.executable, "-c", "import sys; sys.stderr.write('x' * 5000); sys.exit(3)"],
@@ -528,18 +787,37 @@ def test_run_command_diagnostic_is_bounded():
     assert len(message) < 500
 
 
-def test_run_command_invalid_timeout_override(monkeypatch):
-    from aii_config.profile import resolve_timeout
-
-    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "0")
-    with pytest.raises(ValueError):
-        resolve_timeout()
-    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "not-a-number")
-    with pytest.raises(ValueError):
+@pytest.mark.parametrize("value", ["0", "not-a-number", "nan", "inf"])
+def test_run_command_invalid_timeout_override(monkeypatch, value):
+    monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", value)
+    with pytest.raises(ValueError, match="finite and positive"):
         resolve_timeout()
 
 
-def test_index_preflight_timeout_is_reported(tmp_path, capsys, monkeypatch):
+def test_run_command_reaps_child_after_drain_error(monkeypatch):
+    popen = subprocess.Popen
+    children = []
+
+    def fail_read(_size):
+        raise OSError("broken pipe reader")
+
+    def broken_pipe(*args, **kwargs):
+        child = popen(*args, **kwargs)
+        children.append(child)
+        monkeypatch.setattr(child.stdout, "read", fail_read)
+        return child
+
+    monkeypatch.setattr(profile.subprocess, "Popen", broken_pipe)
+    with pytest.raises(ExternalCommandOutputError, match="broken pipe reader"):
+        run_command(
+            [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(30)"],
+            timeout=2,
+        )
+    assert children[0].returncode is not None
+
+
+@pytest.mark.parametrize("phase", ["preflight", "preview"])
+def test_index_timeout_is_reported(tmp_path, capsys, monkeypatch, phase):
     root = tmp_path / "paper"
     root.mkdir()
     run(root, "init", "-q")
@@ -549,12 +827,23 @@ def test_index_preflight_timeout_is_reported(tmp_path, capsys, monkeypatch):
     commit(root)
     stub = tmp_path / "bin" / "aii-publish"
     stub.parent.mkdir()
-    stub.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
+    stall = f"printf '%s\\n' 'renderer stalled during {phase}' >&2; sleep 30"
+    preflight = (
+        stall
+        if phase == "preflight"
+        else """printf '%s\\n' '{"schema":"aii-publish/preflight-v1","status":"pass"}'"""
+    )
+    stub.write_text(
+        f'#!/bin/sh\ncase "$1" in\n  --check) {preflight} ;;\n  *) {stall} ;;\nesac\n',
+        encoding="utf-8",
+    )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
     monkeypatch.setenv("AII_CONFIG_SUBPROCESS_TIMEOUT", "0.2")
     assert main(["index", str(root), "--preflight"]) == 2
-    assert "timed out" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert f"aii-publish timed out after 0.2s: renderer stalled during {phase}" in captured.err
 
 
 def test_git_timeout_maps_to_cli_error_code(paper, tmp_path, capsys, monkeypatch):

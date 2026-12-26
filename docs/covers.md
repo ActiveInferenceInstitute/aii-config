@@ -20,7 +20,7 @@ In `repositories[0].metadata`, expect the paper title “Inference with two repo
 
 ## Read the flags
 
-The scanner reads a regular committed `docs/manuscript/config.json`, `config.yaml` or `config.yml`, taking the first in Git path order. A symlink cannot supply the configuration. A working edit becomes visible only after a commit.
+The scanner reads a regular committed `docs/manuscript/config.json`, `config.yaml` or `config.yml`. Exactly one recognized configuration must exist: two or more candidates yield `metadata.status = needs-adapter` instead of selecting one by path order. A symlink cannot supply the configuration. A working edit becomes visible only after a commit.
 
 For status `read`, `cover_source` names the first block with a nonblank string in `image`. The lookup order is
 
@@ -63,6 +63,7 @@ valid. Review the override and its inherited description together.
 Quote titles and subtitles that could be parsed as dates, numbers or booleans.
 For example, use `title: "2026-12-15"`. Missing and null titles remain optional.
 A non-text title or subtitle on the selected title block also yields
-`needs-adapter`. The command still reports the commit, chapter list and other
-repositories in the audit. Correct the source, commit the edit and repeat the
-audit. A local edit alone cannot repair a committed declaration.
+`needs-adapter`. Multiple recognized configuration files in the same manuscript
+also yield `needs-adapter`. The command still reports the commit, chapter list
+and other repositories in the audit. Correct the source, commit the edit and
+repeat the audit. A local edit alone cannot repair a committed declaration.
