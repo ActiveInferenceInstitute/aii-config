@@ -57,7 +57,7 @@ uv run --frozen aii-config index \
   ../gnn-viz ../fep_formal > "$out/preview.json"
 ```
 
-Check generated sections and substitutions before citing a number from the preview. The [cover guide](docs/covers.md) explains how to interpret `metadata.cover_source` and the paired `cover` and `cover_alt` flags, including a worked book example. Inspect the actual images, margins and accessible text in the final edition.
+Check generated sections and substitutions before citing a number from the preview. The [cover guide](docs/covers.md) explains how to interpret `metadata.cover_source` and the paired `cover` and `cover_alt` flags, including a worked book example. Inspect the actual images, margins and accessible text in the final edition. Git and renderer subprocesses each have a 60-second deadline. Set `AII_CONFIG_SUBPROCESS_TIMEOUT` to a finite positive number of seconds to override it. Output is capped: 16 MiB per stream for regular commands and 256 MiB per stream for Git blob reads. The preview index file is also capped at 16 MiB.
 
 ## Reuse the contract
 
@@ -100,7 +100,8 @@ renderer. Keep native definitions and preambles intact.
 A report with `--preflight` returns 0 when the batch completes, including
 works with findings. With `--require-labels` the command also checks label
 coverage and returns 1 after printing the whole batch if any work has a
-finding or its preview failed. Reader and invocation errors return 2.
+finding or its preview failed. Reader and invocation errors, including
+a subprocess timeout, return 2 without printing a partial report.
 Check for `no-sources`, `unresolved-reference`, `missing-label`,
 `processing-error` and `preview_error` before distributing an edition.
 An older publisher without the diagnostic protocol yields a processing

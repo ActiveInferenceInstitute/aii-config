@@ -1,20 +1,48 @@
 """Validate an edition independently of any one renderer or Git hosting service."""
 
 import json
+import math
 import os
 import re
+import selectors
 import signal
 import subprocess
-import tempfile
+import sys
+import threading
+import time
+from collections.abc import Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass
 from hashlib import sha256
 from importlib.resources import files
 from itertools import combinations
 from pathlib import Path
+from queue import Empty, SimpleQueue
+from typing import BinaryIO
 
 from jsonschema import Draft202012Validator
 
 from .conditioning import KEY, compare
+
+MAX_COMMAND_OUTPUT_BYTES = 16 * 1024 * 1024
+GIT_BLOB_MAX_OUTPUT_BYTES = 256 * 1024 * 1024
+SUBPROCESS_TIMEOUT_ENV = "AII_CONFIG_SUBPROCESS_TIMEOUT"
+DEFAULT_SUBPROCESS_TIMEOUT = 60.0
+MAX_DIAGNOSTIC_BYTES = 400
+_DRAIN_POLL_SECONDS = 0.05
+
+if sys.platform == "win32":
+    import _winapi
+    import msvcrt
+
+    def _windows_pipe_available(fd: int) -> int | None:
+        # Windows did not support os.set_blocking() on pipes until Python 3.12.
+        try:
+            return _winapi.PeekNamedPipe(msvcrt.get_osfhandle(fd))[0]
+        except OSError as exc:
+            if exc.winerror == _winapi.ERROR_BROKEN_PIPE:
+                return None
+            raise
 
 
 def distinct(rows):
@@ -37,17 +65,16 @@ def schema():
     return read(files("aii_config").joinpath("profile.schema.json").read_bytes())
 
 
-SUBPROCESS_TIMEOUT_ENV = "AII_CONFIG_SUBPROCESS_TIMEOUT"
-DEFAULT_SUBPROCESS_TIMEOUT = 60.0
-MAX_DIAGNOSTIC_BYTES = 400
-
-
 class ExternalCommandError(ValueError):
     """A bounded external command failed or could not be started."""
 
 
 class ExternalCommandTimeout(ExternalCommandError):
     """A bounded external command exceeded its configured timeout."""
+
+
+class ExternalCommandOutputError(ExternalCommandError):
+    """An external command's output could not be captured within its limit."""
 
 
 @dataclass
@@ -58,7 +85,7 @@ class CommandResult:
 
 
 def resolve_timeout(timeout: float | None = None) -> float:
-    """Resolve an explicit or environment-configured positive timeout."""
+    """Resolve an explicit or environment-configured finite, positive timeout."""
     if timeout is None:
         raw = os.environ.get(SUBPROCESS_TIMEOUT_ENV)
         if raw is None or not raw.strip():
@@ -66,95 +93,188 @@ def resolve_timeout(timeout: float | None = None) -> float:
         try:
             timeout = float(raw)
         except ValueError as exc:
-            raise ValueError(f"{SUBPROCESS_TIMEOUT_ENV} must be a positive number") from exc
-    if timeout <= 0:
-        raise ValueError("subprocess timeout must be positive")
+            raise ValueError(f"{SUBPROCESS_TIMEOUT_ENV} must be finite and positive") from exc
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("subprocess timeout must be finite and positive")
     return float(timeout)
 
 
-def _terminate(process: subprocess.Popen) -> None:
-    """Terminate the child (and its process group on POSIX) and reap it."""
-    if process.poll() is not None:
-        return
-    try:
-        if os.name == "posix":
-            os.killpg(process.pid, signal.SIGTERM)
-        else:
-            process.terminate()
-    except (ProcessLookupError, OSError):
-        pass
-    try:
-        process.wait(timeout=2)
-        return
-    except subprocess.TimeoutExpired:
-        pass
-    try:
-        if os.name == "posix":
+def _kill_process_group(process: subprocess.Popen) -> None:
+    """Stop the child even if only its descendants still hold the pipes open."""
+    if os.name == "posix":
+        try:
             os.killpg(process.pid, signal.SIGKILL)
-        else:
-            process.kill()
-    except (ProcessLookupError, OSError):
-        pass
-    try:
-        process.wait(timeout=2)
-    except subprocess.TimeoutExpired:
-        pass
-
-
-def _tail(file, limit: int = MAX_DIAGNOSTIC_BYTES) -> str:
-    file.seek(0)
-    data = file.read(limit + 1)[:limit]
-    text = data.decode(errors="replace").strip()
-    return text
+            return
+        except OSError:
+            pass
+    process.kill()
 
 
 def run_command(
-    command: list[str],
+    command: Sequence[str],
     *,
     cwd: Path | str | None = None,
     timeout: float | None = None,
     check: bool = True,
+    max_output_bytes: int | None = None,
 ) -> CommandResult:
-    """Run an external command with closed stdin, bounded stderr and timeout."""
+    """Run with closed stdin, a deadline and a hard byte limit on each output stream."""
     duration = resolve_timeout(timeout)
-    with tempfile.TemporaryFile() as error_file:
+    limit = MAX_COMMAND_OUTPUT_BYTES if max_output_bytes is None else max_output_bytes
+    if limit <= 0:
+        raise ValueError("max_output_bytes must be positive")
+
+    # Installation paths can be much longer than the retained stderr excerpt.
+    program = Path(command[0]).name[:64]
+    deadline = time.monotonic() + duration
+    try:
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+            start_new_session=os.name == "posix",
+        )
+    except OSError as exc:
+        raise ExternalCommandError(f"failed to start {program}: {exc.strerror}") from exc
+    out, err = process.stdout, process.stderr
+    assert out is not None and err is not None
+    stdout, stderr = bytearray(), bytearray()
+    drained: SimpleQueue[Exception | None] = SimpleQueue()
+    stopped = threading.Event()
+
+    def drain(stream: BinaryIO, buffer: bytearray, keep: int) -> None:
+        size = 0
         try:
-            process = subprocess.Popen(
-                command,
-                cwd=cwd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=error_file,
-                start_new_session=os.name == "posix",
-            )
-        except OSError as exc:
-            raise ExternalCommandError(f"failed to start {command[0]}: {exc}") from exc
+            with stream, ExitStack() as resources:
+                fd = stream.fileno()
+                selector: selectors.BaseSelector | None = None
+                if sys.platform != "win32":
+                    os.set_blocking(fd, False)
+                    selector = resources.enter_context(selectors.DefaultSelector())
+                    selector.register(fd, selectors.EVENT_READ)
+                while True:
+                    finishing = stopped.is_set()
+                    if finishing:
+                        # Take one nonblocking stderr read, within both remaining caps.
+                        if stream is not err:
+                            break
+                        read_size = min(limit - size, keep - len(buffer))
+                        if read_size <= 0:
+                            break
+                    else:
+                        read_size = min(64 * 1024, limit - size + 1)
+                    if sys.platform == "win32":
+                        available = _windows_pipe_available(fd)
+                        if available is None:
+                            break
+                        chunk = stream.read(min(read_size, available)) if available else None
+                    else:
+                        chunk = stream.read(read_size)
+                    if chunk is None:
+                        if finishing:
+                            break
+                        if selector is None:
+                            stopped.wait(_DRAIN_POLL_SECONDS)
+                        else:
+                            selector.select(_DRAIN_POLL_SECONDS)
+                        continue
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    overflow = size > limit
+                    if not overflow or stream is err:
+                        # An in-flight read can cross the cap after cancellation.
+                        remaining = keep - len(buffer)
+                        if len(chunk) <= remaining:
+                            buffer.extend(chunk)
+                        elif remaining > 0:
+                            buffer.extend(chunk[:remaining])
+                    if overflow:
+                        raise ExternalCommandOutputError(f"{program} output exceeded {limit} bytes")
+                    if finishing:
+                        break
+        except (OSError, ValueError, MemoryError) as exc:
+            # Notify the collector even if growing the output buffer failed.
+            drained.put(exc)
+        else:
+            drained.put(None)
+
+    threads: list[threading.Thread] = []
+    timeout_failure: Empty | subprocess.TimeoutExpired | None = None
+    output_failure: ExternalCommandOutputError | None = None
+    diagnostic_limit = min(limit, MAX_DIAGNOSTIC_BYTES)
+    try:
+        for stream, buffer, keep in ((out, stdout, limit), (err, stderr, diagnostic_limit)):
+            thread = threading.Thread(target=drain, args=(stream, buffer, keep), daemon=True)
+            thread.start()
+            threads.append(thread)
+        for _ in threads:
+            failure = drained.get(timeout=max(0.0, deadline - time.monotonic()))
+            if isinstance(failure, ExternalCommandOutputError):
+                raise failure
+            if failure is not None:
+                raise ExternalCommandError(
+                    f"failed to drain {program} output: {str(failure) or type(failure).__name__}"
+                ) from failure
+        returncode = process.wait(timeout=max(0.0, deadline - time.monotonic()))
+    except (Empty, subprocess.TimeoutExpired) as exc:
+        timeout_failure = exc
+    except ExternalCommandOutputError as exc:
+        output_failure = exc
+    finally:
+        # Killing a group is asynchronous. Even when spawn consumes the whole
+        # command budget, reap and drain under one bounded shutdown deadline.
+        cleanup_deadline = time.monotonic() + 1.0
         try:
-            stdout, _ = process.communicate(timeout=duration)
-        except subprocess.TimeoutExpired as exc:
-            _terminate(process)
+            if process.returncode is None:
+                _kill_process_group(process)
+        finally:
+            # Stop readers even if a writer outside the process group still holds a pipe.
+            stopped.set()
             try:
-                process.communicate(timeout=2)
-            except (subprocess.TimeoutExpired, ValueError, OSError):
+                if process.returncode is None:
+                    process.wait(timeout=max(0.0, cleanup_deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                # A pending kill must not replace the original timeout or drain error.
                 pass
-            diagnostic = _tail(error_file)
-            message = f"{command[0]} timed out after {duration:g}s"
-            if diagnostic:
-                message = f"{message}: {diagnostic}"
-            raise ExternalCommandTimeout(message) from exc
-        diagnostic = _tail(error_file)
-    if check and process.returncode:
-        message = f"{command[0]} exited with status {process.returncode}"
+            finally:
+                for stream in (out, err)[len(threads) :]:
+                    stream.close()
+                for thread in threads:
+                    thread.join(timeout=max(0.0, cleanup_deadline - time.monotonic()))
+
+    diagnostic = stderr.decode(errors="replace").strip()
+    if output_failure is not None:
+        if diagnostic:
+            raise ExternalCommandOutputError(f"{output_failure}: {diagnostic}") from output_failure
+        raise output_failure
+    if timeout_failure is not None:
+        message = f"{program} timed out after {duration:g}s"
+        if diagnostic:
+            message = f"{message}: {diagnostic}"
+        raise ExternalCommandTimeout(message) from timeout_failure
+    if check and returncode:
+        message = f"{program} exited with status {returncode}"
         if diagnostic:
             message = f"{message}: {diagnostic}"
         raise ExternalCommandError(message)
-    return CommandResult(int(process.returncode or 0), stdout or b"", diagnostic)
+    return CommandResult(returncode, bytes(stdout), diagnostic)
 
 
 def git(root, *args, timeout: float | None = None):
-    """Read pinned Git data with closed stdin and a bounded timeout."""
-    result = run_command(["git", "-C", str(root), *args], timeout=timeout, check=True)
-    return result.stdout
+    """Read Git data with a bounded deadline and output size."""
+    return run_command(["git", "-C", str(root), *args], timeout=timeout).stdout
+
+
+def git_blob(root, spec):
+    """Read one committed Git blob; blobs may legitimately exceed the command cap."""
+    return run_command(
+        ["git", "-C", str(root), "cat-file", "blob", spec],
+        max_output_bytes=GIT_BLOB_MAX_OUTPUT_BYTES,
+    ).stdout
 
 
 def roots_by_name(roots):
@@ -226,7 +346,7 @@ def validate(doc, roots: list[Path] | None = None):
         checked[key] = source["sha256"]
         if roots is None:
             return None
-        data = git(folders[name], "cat-file", "blob", f"{repos[name]}:{path}")
+        data = git_blob(folders[name], f"{repos[name]}:{path}")
         if sha256(data).hexdigest() != source["sha256"]:
             raise ValueError(f"digest mismatch for {name}/{path}")
         return data

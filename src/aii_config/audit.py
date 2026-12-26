@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from .profile import git, roots_by_name
+from .profile import git, git_blob, roots_by_name
 
 
 def ordered(names):
@@ -134,9 +134,10 @@ def audit(roots: list[Path]):
                 "docs/manuscript/config.json",
             }
         ]
-        meta = metadata(
-            git(root, "cat-file", "blob", commit + ":" + configs[0]) if configs else None
-        )
+        if len(configs) > 1:
+            meta = {"status": "needs-adapter"}
+        else:
+            meta = metadata(git_blob(root, commit + ":" + configs[0]) if configs else None)
         rows.append(
             {
                 "repository": name,
