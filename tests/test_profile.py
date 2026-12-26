@@ -402,27 +402,22 @@ def test_git_output_is_bounded(tmp_path, monkeypatch):
         git(tmp_path)
 
 
-@pytest.mark.parametrize("phase", ["preflight", "preview"])
-def test_index_oversized_renderer_output_is_a_finding(paper, tmp_path, monkeypatch, phase):
-    from aii_config.index import index
-
-    root, _, _ = paper
+def install_renderer_stub(tmp_path, monkeypatch, *, preflight=None, preview=None):
+    monkeypatch.setenv("RENDERER_CALLS", str(tmp_path / "renderer-calls"))
     stub = tmp_path / "bin" / "aii-publish"
     stub.parent.mkdir()
     preflight = (
-        "printf '%08192d' 0"
-        if phase == "preflight"
-        else """printf '%s\\n' '{"schema":"aii-publish/preflight-v1","status":"pass"}'"""
+        preflight or """printf '%s\\n' '{"schema":"aii-publish/preflight-v1","status":"pass"}'"""
     )
     preview = (
-        """printf '%08192d' 0 > "$index" """
-        if phase == "preview"
-        else """printf '%s\\n' '{"schema":"aii-publish/index-v1","formalisms":[]}' > "$index" """
+        preview
+        or """printf '%s\\n' '{"schema":"aii-publish/index-v1","formalisms":[]}' > "$index" """
     )
     stub.write_text(
         "#!/bin/sh\n"
         'case "$*" in\n'
         "  *--check*)\n"
+        '    echo preflight >> "$RENDERER_CALLS"\n'
         f"    {preflight}\n"
         "    exit 0 ;;\n"
         "esac\n"
@@ -435,11 +430,27 @@ def test_index_oversized_renderer_output_is_a_finding(paper, tmp_path, monkeypat
         "  esac\n"
         "done\n"
         'printf \'%s\\n\' \'{"schema":"aii-publish/document-v1"}\' > "$out"\n'
+        'echo preview >> "$RENDERER_CALLS"\n'
         f"{preview}\n",
         encoding="utf-8",
     )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
+
+
+@pytest.mark.parametrize("phase", ["preflight", "preview"])
+def test_index_oversized_renderer_output_is_a_finding(paper, tmp_path, monkeypatch, phase):
+    from aii_config.index import index
+
+    root, _, _ = paper
+    # Both outputs are valid JSON without the byte cap.
+    if phase == "preflight":
+        command = """printf '%8192s' '{"schema":"aii-publish/preflight-v1","status":"pass"}'"""
+    else:
+        command = (
+            """printf '%8192s' '{"schema":"aii-publish/index-v1","formalisms":[]}' > "$index" """
+        )
+    install_renderer_stub(tmp_path, monkeypatch, **{phase: command})
     monkeypatch.setattr(profile, "MAX_COMMAND_OUTPUT_BYTES", 1024)
     monkeypatch.setattr("aii_config.index.MAX_COMMAND_OUTPUT_BYTES", 1024)
     row = index([root], check=True)["repositories"][0]
@@ -736,6 +747,7 @@ def test_run_command_closes_held_stderr_on_timeout(monkeypatch, read_in_flight):
             return child
 
         cancelled = threading.Event()
+        started = threading.Event()
         reads = []
         if read_in_flight:
             read_stderr = reader.read
@@ -744,9 +756,17 @@ def test_run_command_closes_held_stderr_on_timeout(monkeypatch, read_in_flight):
                 chunk = read_stderr(size)
                 if chunk:
                     reads.append(chunk)
+                    started.set()
                     cancelled.wait(timeout=5)
                 return chunk
 
+            class WaitingQueue(profile.SimpleQueue):
+                def get(self, *args, **kwargs):
+                    # Only allow the collector to time out once the read is in flight.
+                    assert started.wait(timeout=5)
+                    return super().get(*args, **kwargs)
+
+            monkeypatch.setattr(profile, "SimpleQueue", WaitingQueue)
             monkeypatch.setattr(reader, "read", finish_read_after_cancellation)
 
         def delayed_reader(*, target, args, daemon):
@@ -794,12 +814,13 @@ def test_run_command_invalid_timeout_override(monkeypatch, value):
         resolve_timeout()
 
 
-def test_run_command_reaps_child_after_drain_error(monkeypatch):
+@pytest.mark.parametrize("failure", [OSError("broken pipe reader"), MemoryError()])
+def test_run_command_reaps_child_after_drain_error(monkeypatch, failure):
     popen = subprocess.Popen
     children = []
 
     def fail_read(_size):
-        raise OSError("broken pipe reader")
+        raise failure
 
     def broken_pipe(*args, **kwargs):
         child = popen(*args, **kwargs)
@@ -808,12 +829,39 @@ def test_run_command_reaps_child_after_drain_error(monkeypatch):
         return child
 
     monkeypatch.setattr(profile.subprocess, "Popen", broken_pipe)
-    with pytest.raises(ExternalCommandOutputError, match="broken pipe reader"):
+    detail = str(failure) or type(failure).__name__
+    with pytest.raises(ExternalCommandError, match=f"failed to drain .* output: {detail}") as exc:
         run_command(
             [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(30)"],
             timeout=2,
         )
+    assert exc.value.__cause__ is failure
+    assert not isinstance(exc.value, ExternalCommandOutputError)
     assert children[0].returncode is not None
+
+
+@pytest.mark.parametrize("phase", ["preflight", "preview"])
+def test_renderer_read_error_aborts_batch(paper, tmp_path, capsys, monkeypatch, phase):
+    root, _, _ = paper
+    install_renderer_stub(tmp_path, monkeypatch)
+    popen = subprocess.Popen
+
+    def fail_read(_size):
+        raise OSError("renderer pipe unavailable")
+
+    def broken_pipe(command, **kwargs):
+        child = popen(command, **kwargs)
+        if Path(command[0]).name == "aii-publish" and ("--check" in command) == (
+            phase == "preflight"
+        ):
+            monkeypatch.setattr(child.stdout, "read", fail_read)
+        return child
+
+    monkeypatch.setattr(profile.subprocess, "Popen", broken_pipe)
+    assert main(["index", str(root), "--preflight"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "failed to drain aii-publish output: renderer pipe unavailable" in captured.err
 
 
 @pytest.mark.parametrize("phase", ["preflight", "preview"])
@@ -825,20 +873,9 @@ def test_index_timeout_is_reported(tmp_path, capsys, monkeypatch, phase):
     folder.mkdir(parents=True)
     (folder / "01_model.md").write_text("$$x=1$$ {#eq:vfe}\n")
     commit(root)
-    stub = tmp_path / "bin" / "aii-publish"
-    stub.parent.mkdir()
+    calls = tmp_path / "renderer-calls"
     stall = f"printf '%s\\n' 'renderer stalled during {phase}' >&2; sleep 30"
-    preflight = (
-        stall
-        if phase == "preflight"
-        else """printf '%s\\n' '{"schema":"aii-publish/preflight-v1","status":"pass"}'"""
-    )
-    stub.write_text(
-        f'#!/bin/sh\ncase "$1" in\n  --check) {preflight} ;;\n  *) {stall} ;;\nesac\n',
-        encoding="utf-8",
-    )
-    stub.chmod(0o755)
-    monkeypatch.setenv("PATH", str(stub.parent) + os.pathsep + os.environ["PATH"])
+    install_renderer_stub(tmp_path, monkeypatch, **{phase: stall})
     # Allow the new shell script to start and emit its diagnostic before
     # timing out. The stub stalls for 30 s. The runner tests separately
     # exercise the 0.2 s deadline without assuming the child has started.
@@ -846,6 +883,8 @@ def test_index_timeout_is_reported(tmp_path, capsys, monkeypatch, phase):
     assert main(["index", str(root), "--preflight"]) == 2
     captured = capsys.readouterr()
     assert not captured.out
+    expected = ["preflight"] if phase == "preflight" else ["preflight", "preview"]
+    assert calls.read_text().splitlines() == expected
     assert f"aii-publish timed out after 2s: renderer stalled during {phase}" in captured.err
 
 

@@ -196,7 +196,8 @@ def run_command(
                         raise ExternalCommandOutputError(f"{program} output exceeded {limit} bytes")
                     if finishing:
                         break
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, MemoryError) as exc:
+            # Notify the collector even if growing the output buffer failed.
             drained.put(exc)
         else:
             drained.put(None)
@@ -215,8 +216,8 @@ def run_command(
             if isinstance(failure, ExternalCommandOutputError):
                 raise failure
             if failure is not None:
-                raise ExternalCommandOutputError(
-                    f"failed to drain {program} output: {failure}"
+                raise ExternalCommandError(
+                    f"failed to drain {program} output: {str(failure) or type(failure).__name__}"
                 ) from failure
         returncode = process.wait(timeout=max(0.0, deadline - time.monotonic()))
     except (Empty, subprocess.TimeoutExpired) as exc:
