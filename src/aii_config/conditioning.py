@@ -9,7 +9,7 @@ KEY = "aii.conditioning/v1"
 
 def probability(value: str) -> Fraction:
     p = Fraction(value)
-    if p > 1 or str(p) != value:
+    if not 0 <= p <= 1 or str(p) != value:
         raise ValueError(f"expected a reduced probability, got {value!r}")
     return p
 
