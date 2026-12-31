@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from jsonschema import ValidationError
 
+from aii_config.conditioning import compare
 from aii_config.profile import read, validate
 
 KEY = "aii.conditioning/v1"
@@ -96,6 +97,15 @@ def test_source_identity(pilot):
     assert report["record_sha256"] != validate(pilot)["conditioning"]["record_sha256"]
     del pilot["revisions"]["GEO_INFER"]
     with pytest.raises(ValueError, match="missing revision"):
+        validate(pilot)
+
+
+def test_compare_rejects_negative_likelihood_without_schema(pilot):
+    record = pilot["extensions"][KEY]
+    record["cases"][1].update(likelihood=["-1/4", "1"], evidence="1/16", posterior=["-3", "4"])
+    with pytest.raises(ValueError, match="expected a reduced probability"):
+        compare(record, pilot["revisions"])
+    with pytest.raises(ValidationError):
         validate(pilot)
 
 
